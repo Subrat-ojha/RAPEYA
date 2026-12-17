@@ -1,7 +1,12 @@
 import * as T from 'three';
-export const R = new T.WebGLRenderer({ powerPreference: 'high-performance' });
+export const R = new T.WebGLRenderer({
+  powerPreference: 'high-performance',
+  antialias: true,
+  alpha: false,
+  stencil: false,
+});
 R.shadowMap.enabled = true;
-R.shadowMap.type = T.BasicShadowMap;
+R.shadowMap.type = T.PCFSoftShadowMap;
 // The fixed moon and shop lights share a static shadow cache.
 R.shadowMap.autoUpdate = false;
 R.shadowMap.needsUpdate = true;
@@ -38,10 +43,10 @@ export function adapt(ms) {
   if (elapsed < 1500) return;
   const frameTime = elapsed / frames;
   const next =
-    frameTime > 23
-      ? Math.max(0.6, quality - 0.2)
-      : frameTime < 17.5
-        ? Math.min(1, quality + 0.1)
+    frameTime > 32
+      ? Math.max(0.85, quality - 0.1)
+      : frameTime < 22
+        ? Math.min(1, quality + 0.05)
         : quality;
   sampleStart = ms;
   frames = 0;

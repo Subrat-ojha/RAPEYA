@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { sc, cam, patches, foliage, batch } from './rendering.js';
+import { sc, cam, R, patches, foliage, batch } from './rendering.js';
 import { createWater } from './water.js';
 import { addDetails } from './buildings.js';
 import { createNight } from './night.js';
@@ -14,8 +14,8 @@ import { addSettlements, basudeb, radha, north, south } from './geography.js';
 import { addLandscape } from './landscape.js';
 import { roads, addRoads } from './roads.js';
 import { createCommunity } from './social.js';
-import { createCrowd } from './crowd.js';
 import { gesture } from './gestures.js';
+import { setupCharacters } from './characters.js';
 const PP = [
   [38.9, 25.7],
   [33.7, 30.9],
@@ -220,8 +220,11 @@ function clump(x, y, z, rx, ry, n, size, p) {
 }
 
 // lights: cool moon, dim sky fill, warm bulb
-const fill = new T.HemisphereLight(0x3a4f8a, 0x1a120a, 0.5);
+const fill = new T.HemisphereLight(0x3a4f8a, 0x1a120a, 0.58);
 sc.add(fill);
+const softFill = new T.DirectionalLight(0xaec4ff, 0.28);
+softFill.position.set(-8, 18, 22);
+sc.add(softFill);
 const moonL = new T.DirectionalLight(0x8fa8ff, 0.8);
 moonL.position.set(14, 42, -90);
 moonL.castShadow = true;
@@ -927,6 +930,7 @@ function person(x, z, ry, o) {
     ph: sr() * 6,
     cook: o.cook,
     act: o.act,
+    sit: !!o.sit,
     path: o.path,
     d: 0,
   };
@@ -2103,7 +2107,7 @@ for (const b of obstacles) {
 const waters = [water, ...landscape.waters];
 const street = (x, z) => !home.floor(x, z) && canWalk(x, z);
 const community = createCommunity(pedestrians, street);
-const updateCrowd = createCrowd(sc, roads, street);
+let updateCrowd = () => {};
 addDetails({ sc, BL, HG, TG, HX, HZ, bx, cy, M, mesh, ctex });
 const night = createNight({
   fill,
@@ -2149,6 +2153,36 @@ export const pickable = [];
   });
 }
 export const activities = createActivities({ sc, bx, cy, M, mesh, keeper, community, cow });
+{
+  // Keep ground, bark and painted textures crisp at grazing angles.
+  const maxAniso = Math.min(8, R.capabilities.getMaxAnisotropy());
+  const seen = new Set();
+  sc.traverse((o) => {
+    if (!o.material) return;
+    for (const m of Array.isArray(o.material) ? o.material : [o.material])
+      for (const key of ['map', 'emissiveMap', 'normalMap', 'roughnessMap']) {
+        const t = m[key];
+        if (!t || seen.has(t)) continue;
+        seen.add(t);
+        t.anisotropy = maxAniso;
+        t.needsUpdate = true;
+      }
+  });
+}
+{
+  const social = community.locals.map((a) => a.p);
+  setupCharacters(social, P.filter((p) => !social.includes(p)), {
+    scene: sc,
+    roads,
+    canWalk: street,
+  })
+    .then((update) => {
+      if (update) updateCrowd = update;
+    })
+    .catch((error) =>
+      console.warn('Skinned villagers unavailable, keeping procedural rigs:', error),
+    );
+}
 const cyclist = createRide(sc);
 cyclist.select('cycle');
 cyclist.dress('green');
@@ -2214,17 +2248,19 @@ export function animate(ms, dt, player) {
   home.update(t, dt);
   traffic(dt, player);
   community.update(dt * slow, 0, cam.position);
-  updateCrowd(dt * slow, 0, cam.position, t);
+  updateCrowd(dt * slow, cam.position, t);
   for (const a of community.locals) {
     a.p.g.visible = cam.position.y < 120;
-    if (a.p.g.visible) gesture(a, t, dt);
-    else if (a.p.gear) a.p.gear.visible = false;
+    if (a.p.g.visible) {
+      if (a.p.rig) a.p.rig.update(dt * slow, a, t);
+      else gesture(a, t, dt);
+    } else if (a.p.gear) a.p.gear.visible = false;
   }
   bulbL.intensity = 2 * fl * power;
   bg.material.opacity = fl * power;
   for (const sprite of glows) sprite.material.opacity = power;
   P.forEach((p) => {
-    if (p.act === 'social' || p.act === 'family') return;
+    if (p.act === 'social' || p.act === 'family' || p.rig) return;
     const ph = (t * 0.22 + p.ph) % 1,
       lift = ph < 0.22 ? Math.sin((ph / 0.22) * Math.PI) : 0;
     if (!p.act)
@@ -2236,6 +2272,20 @@ export function animate(ms, dt, player) {
   });
   P.forEach((p) => {
     if (p.act === 'social' || p.act === 'family') return;
+    if (p.rig) {
+      if (p.path) {
+        const [a, b] = p.path,
+          L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        p.d += dt * slow * 0.9;
+        const q = p.d % (2 * L),
+          back = q > L,
+          u = (back ? 2 * L - q : q) / L;
+        p.g.position.set(a[0] + (b[0] - a[0]) * u, 0, a[1] + (b[1] - a[1]) * u);
+        p.g.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]) + (back ? Math.PI : 0);
+      }
+      p.rig.updateStatic(dt * slow);
+      return;
+    }
     const w = Math.sin(t * 4.5 + p.ph);
     if (p.path) {
       const [a, b] = p.path,
