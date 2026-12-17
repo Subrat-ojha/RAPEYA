@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Rapeya · A night in Odisha</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <header>
+      <button id="menu" aria-label="Open village guide" title="Village guide (M)">
+        <svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15" /></svg>
+      </button>
+      <div><strong>Rapeya</strong><small>Subrat Ojha</small></div>
+    </header>
+    <nav aria-label="Player tools">
+      <button id="perspective" title="Switch camera (V)" aria-label="Switch camera">
+        <svg viewBox="0 0 24 24">
+          <path d="M3 7h4l2-3h6l2 3h4v13H3z" />
+          <circle cx="12" cy="13" r="4" />
+        </svg>
+      </button>
+      <button id="ride" title="Ride (B)" aria-label="Ride">
+        <svg viewBox="0 0 28 24">
+          <circle cx="6" cy="16" r="4" />
+          <circle cx="22" cy="16" r="4" />
+          <path d="M6 16l5-7h6l-5 7H6m6 0-4-9H5m17 9L17 5h-3m5 3h3" />
+        </svg>
+      </button>
+    </nav>
+    <canvas id="radar" width="320" height="320" aria-label="Nearby roads and landmarks"></canvas>
+    <div id="joystick" title="Drag to move" aria-hidden="true"><span></span></div>
+    <div id="hud">
+      <div id="notice" role="status"></div>
+      <div id="actions">
+        <button id="interact" hidden><kbd>E</kbd> <span></span></button
+        ><button id="ask" hidden>Chat</button>
+      </div>
+    </div>
+    <output id="speed" hidden></output>
+    <div id="bub"></div>
+    <dialog id="guide">
+      <form method="dialog"><button class="close" aria-label="Close">×</button></form>
+      <small>ODISHA &nbsp; / &nbsp; AFTER DARK</small>
+      <h1>Rapeya</h1>
+      <div class="row">
+        <button id="fly">Free flight (F)</button>
+        <button id="returnHome">Return to my door</button><button id="walk">Walk here</button
+        ><button id="snd">Turn on night sounds</button>
+      </div>
+      <p id="hint">
+        Click to look freely · Esc releases the mouse · Drag to look on touch · WASD to move · ← → to
+        turn · F to fly or land · Space to rise in flight · Q to descend · Shift to run · Space to jump
+        or brake · B to ride · V for camera · E to interact · M for guide.
+      </p>
+      <h2>Explore</h2>
+      <div id="views">
+        <button data-v="map">Village map</button><button data-v="wide">Panorama</button
+        ><button data-v="home">Susama Niwas</button><button data-v="shop">Baba’s shop</button
+        ><button data-v="temple">Shiv Mandir</button><button data-v="street">Main street</button
+        ><button data-v="pond">Village pond</button><button data-v="fish">Fishing bank</button
+        ><button data-v="grill">Food stall</button><button data-v="house">Mud house</button
+        ><button data-v="basudeb">Basudeb Gadi</button><button data-v="radha">Radhakrishna</button
+        ><button data-v="north">Ratnakar Hati</button><button data-v="south">Narendra Nivas</button
+        ><button data-v="farm">Rice garden</button><button data-v="cricket">Cricket ground</button>
+      </div>
+      <p>
+        Choose a view, then walk there. Drag to orbit, scroll to zoom or double-tap a spot to centre it.
+      </p>
+      <h2>Your evening</h2>
+      <p id="inventory"></p>
+      <div class="options">
+        <label
+          >Garage<select id="vehicle">
+            <option value="bike">Motorbike</option>
+            <option value="cycle">Bicycle</option>
+            <option value="scooter">Scooter</option>
+            <option value="auto">Auto-rickshaw</option>
+            <option value="tractor">Tractor</option>
+          </select></label
+        ><label
+          >Shirt<select id="outfit">
+            <option value="blue">Indigo</option>
+            <option value="rust">Rust</option>
+            <option value="green">Jade</option>
+          </select></label
+        >
+        <label
+          >Weather<select id="weather">
+            <option value="clear">Clear</option>
+            <option value="auto">Changing</option>
+            <option value="rain">Monsoon</option>
+            <option value="storm">Thunderstorm</option>
+            <option value="mist">Winter mist</option>
+          </select></label
+        >
+        <label
+          >Celebration<select id="festival">
+            <option value="off">Ordinary night</option>
+            <option value="diwali">Diwali</option>
+            <option value="raja">Raja</option>
+            <option value="durga">Durga Puja</option>
+            <option value="wedding">Wedding</option>
+          </select></label
+        >
+      </div>
+      <details>
+        <summary>Villager decisions</summary>
+        <p>
+          OpenCode Go plans for the village every 30 seconds while this tab is visible. Each round uses
+          one request with fictional roles, activities, needs and weather. Local decisions continue
+          between rounds.
+        </p>
+        <button id="plan">Pause AI planning</button>
+        <p id="planStatus" role="status"></p>
+      </details>
+      <details>
+        <summary>Things to do</summary>
+        <p>
+          Satya works in the hall. Walk left for Deba’s family, right for your room. Talk to Baba at the
+          shop, buy seeds on the right and sell produce on the left. Plant rice across the road, bat at
+          the cricket pitch, fish on the bank, or feed the dog and cow. Walk up to villagers to meet
+          them.
+        </p>
+        <p>
+          On touch screens, use the stick to move and drag the scene to look. Double-tap to jump. On
+          wheels steer left or right, pull back to brake and reverse. Your vehicle parks when you
+          dismount.
+        </p>
+      </details>
+      <details>
+        <summary>Explore together</summary>
+        <section id="multiplayer">
+          <p>Opt in to share avatar movements only. Each visitor keeps their own local story.</p>
+          <div class="row">
+            <button id="host">Create room</button
+            ><input id="code" maxlength="12" placeholder="Room code" aria-label="Room code" /><button
+              id="join"
+            >
+              Join</button
+            ><button id="leave" hidden>Leave</button>
+          </div>
+          <p id="roomStatus" role="status"></p>
+        </section>
+      </details>
+    </dialog>
+    <dialog id="chat">
+      <form method="dialog"><button class="close" aria-label="Close chat">×</button></form>
+      <small>OPTIONAL ONLINE DIALOGUE</small>
+      <h2 id="speaker"></h2>
+      <p>
+        OpenCode Go chooses an action rather than writing a reply. Your message and a fictional role go
+        to the configured AI provider. Don’t include personal information.
+      </p>
+      <form id="message">
+        <input required maxlength="320" placeholder="Say something…" aria-label="Message" /><button>
+          Send
+        </button>
+      </form>
+      <p id="reply" role="status"></p>
+    </dialog>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

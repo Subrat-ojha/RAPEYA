@@ -1,0 +1,579 @@
+import * as T from 'three';
+import { mapCenter, basudeb, radha, north, south } from './geography.js';
+import { createRide, vehicles } from './ride.js';
+import { load, save, preference } from './save.js';
+export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
+  // camera: simple orbit with idle drift
+  let az = 0.12,
+    pol = 1.15,
+    rad = 64,
+    az0 = az,
+    lastIn = 0;
+  const tgt = new T.Vector3(17, 1, 14);
+  function place() {
+    cam.position.set(
+      tgt.x + rad * Math.sin(pol) * Math.sin(az),
+      Math.max(tgt.y + rad * Math.cos(pol), 0.8),
+      tgt.z + rad * Math.sin(pol) * Math.cos(az),
+    );
+    cam.lookAt(tgt);
+  }
+  const ptr = new Map();
+  const canvas = R.domElement;
+  let clickStart;
+  function turn(dx, dy) {
+    if (player.riding) look -= dx * 0.005;
+    else yaw -= dx * 0.005;
+    pitch = cl(pitch - dy * 0.004, -1.45, 1.45);
+  }
+  canvas.addEventListener('mousemove', (e) => {
+    if (document.pointerLockElement === canvas) turn(e.movementX, e.movementY);
+  });
+  canvas.addEventListener('click', (e) => {
+    if (!walking || !clickStart || document.pointerLockElement || !canvas.requestPointerLock) return;
+    if (Math.hypot(e.clientX - clickStart.x, e.clientY - clickStart.y) > 5) return;
+    canvas.requestPointerLock()?.catch(() => notify('Drag to look around.'));
+  });
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement === canvas) notify('Mouse look · Esc releases the cursor');
+    else resetInput();
+  });
+  let pd = 0;
+  const cl = (v, a, b) => Math.min(b, Math.max(a, v));
+  R.domElement.addEventListener('pointerdown', (e) => {
+    if (document.pointerLockElement || (walking && ptr.size)) return;
+    clickStart = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
+    tw = null;
+    if (!walking) dn = { t: performance.now(), x: e.clientX, y: e.clientY };
+    R.domElement.setPointerCapture(e.pointerId);
+    ptr.set(e.pointerId, [e.clientX, e.clientY]);
+  });
+  R.domElement.addEventListener('pointermove', (e) => {
+    const o = ptr.get(e.pointerId);
+    if (!o) return;
+    const dx = e.clientX - o[0],
+      dy = e.clientY - o[1];
+    o[0] = e.clientX;
+    o[1] = e.clientY;
+    if (walking) {
+      turn(dx, dy);
+      return;
+    }
+    lastIn = performance.now();
+    if (ptr.size === 1 && (e.buttons & 2 || e.shiftKey)) {
+      pan(dx, dy);
+    } else if (ptr.size === 1) {
+      az -= dx * 0.005;
+      pol = cl(pol - dy * 0.004, 0.001, 1.52);
+      az0 = az;
+    }
+    if (ptr.size === 2) {
+      const v = [...ptr.values()],
+        d = Math.hypot(v[0][0] - v[1][0], v[0][1] - v[1][1]);
+      if (pd) {
+        zoomAt(cl(pd / d, 0.9, 1.1), (v[0][0] + v[1][0]) / 2, (v[0][1] + v[1][1]) / 2);
+        pan(dx / 2, dy / 2);
+      }
+      pd = d;
+    }
+  });
+  const up = (e) => {
+    if (!ptr.delete(e.pointerId)) return;
+    pd = 0;
+    if (e.type !== 'pointerup') dn = null;
+    if (dn && Math.hypot(e.clientX - dn.x, e.clientY - dn.y) < 8 && performance.now() - dn.t < 350) {
+      const n = performance.now();
+      if (lt && n - lt.t < 450 && Math.hypot(e.clientX - lt.x, e.clientY - lt.y) < 40) {
+        recenter(e.clientX, e.clientY);
+        lt = null;
+      } else lt = { t: n, x: e.clientX, y: e.clientY };
+    }
+    dn = null;
+  };
+  R.domElement.addEventListener('pointerup', up);
+  R.domElement.addEventListener('pointercancel', up);
+  R.domElement.addEventListener('lostpointercapture', up);
+  R.domElement.addEventListener(
+    'wheel',
+    (e) => {
+      e.preventDefault();
+      if (!walking) zoomAt(cl(1 + e.deltaY * 0.001, 0.8, 1.25), e.clientX, e.clientY);
+    },
+    { passive: false },
+  );
+  const VIEWS = {
+    house: [-19.5, 1.6, 3, 0.15, 1.42, 10],
+    farm: [0, 1, 15, Math.PI, 1.15, 10],
+    cricket: [-6.5, 1, 15, Math.PI, 1.15, 10],
+    fish: [15, 0.9, 14, 2.5, 1.28, 9],
+    wide: [17, 1, 14, 0.12, 1.15, 46],
+    map: [mapCenter[0], 0, mapCenter[1], Math.PI + 0.358, 0.001, 310],
+    street: [0, 1.3, 6.8, -0.18, 1.32, 9],
+    basudeb: [basudeb[0], 3, basudeb[1], 3.34, 1.22, 22],
+    radha: [radha[0], 3, radha[1], 3.34, 1.22, 18],
+    north: [north[0], 3, north[1], 3.34, 1.12, 27],
+    south: [south[0], 3, south[1], 0.15, 1.12, 24],
+    shop: [0, 1.9, 1.5, 0.08, 1.45, 7.5],
+    grill: [-10.5, 1, 5.2, 0.55, 1.38, 6.5],
+    home: [12, 1.9, 2, -0.25, 1.42, 15],
+    temple: [47, 4.5, 29, -1.3, 1.45, 19],
+    pond: [21, 0, 23, 0.1, 0.8, 34],
+  };
+  let tw = null;
+  function go(k) {
+    const v = VIEWS[k];
+    if (k === 'map')
+      v[5] = Math.min(850, Math.max(153, 204 / cam.aspect) / Math.tan((cam.fov * Math.PI) / 360));
+    lastIn = performance.now();
+    tw = { s: performance.now(), f: [tgt.x, tgt.y, tgt.z, az, pol, rad], v };
+  }
+  function stepTw(ms) {
+    if (!tw) return;
+    const u = Math.min(1, (performance.now() - tw.s) / 1600),
+      e = u * u * (3 - 2 * u),
+      f = tw.f,
+      v = tw.v,
+      L = (i) => f[i] + (v[i] - f[i]) * e;
+    tgt.set(L(0), L(1), L(2));
+    az = L(3);
+    pol = L(4);
+    rad = L(5);
+    lastIn = performance.now();
+    if (u >= 1) {
+      tw = null;
+      az0 = az;
+    }
+  }
+  document.querySelectorAll('#views button[data-v]').forEach((b) => {
+    b.onclick = () => {
+      if (walking) setWalking(false);
+      go(b.dataset.v);
+    };
+  });
+  let dn = null,
+    lt = null;
+  R.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+  const pv = new T.Vector3();
+  function pan(dx, dy) {
+    const k = rad * 0.0017;
+    cam.updateMatrix();
+    pv.setFromMatrixColumn(cam.matrix, 0);
+    tgt.addScaledVector(pv, -dx * k);
+    pv.setFromMatrixColumn(cam.matrix, 1);
+    tgt.addScaledVector(pv, dy * k);
+    tgt.y = Math.max(0.2, tgt.y);
+    tw = null;
+  }
+  const rc = new T.Raycaster(),
+    mv2 = new T.Vector2();
+  function pickAt(cx, cy) {
+    mv2.set((cx / innerWidth) * 2 - 1, -(cy / innerHeight) * 2 + 1);
+    rc.setFromCamera(mv2, cam);
+    const h = rc.intersectObjects(pickable, false).find(({ object }) => {
+      for (let o = object; o; o = o.parent) if (!o.visible) return false;
+      return true;
+    });
+    return h ? h.point : null;
+  }
+  function zoomAt(f, cx, cy) {
+    tw = null;
+    lastIn = performance.now();
+    if (f < 1) {
+      const p = pickAt(cx, cy);
+      if (p) {
+        tgt.lerp(p, Math.min(0.5, (1 - f) * 1.6));
+        tgt.y = Math.max(0.2, tgt.y);
+      }
+    }
+    rad = cl(rad * f, 1.5, 850);
+  }
+  function recenter(cx, cy) {
+    const p = pickAt(cx, cy);
+    if (!p) return;
+    const dx = cam.position.x - p.x,
+      dy = cam.position.y - p.y,
+      dz = cam.position.z - p.z,
+      d = Math.hypot(dx, dy, dz),
+      a0 = Math.atan2(dx, dz),
+      da = ((((a0 - az + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+    tw = {
+      s: performance.now(),
+      f: [tgt.x, tgt.y, tgt.z, az, pol, rad],
+      v: [p.x, p.y, p.z, az + da, cl(Math.acos(cl(dy / d, -1, 1)), 0.001, 1.52), cl(d * 0.6, 2, 850)],
+    };
+    lastIn = performance.now();
+  }
+  const walkButton = document.querySelector('#walk'),
+    joystick = document.querySelector('#joystick'),
+    thumb = joystick.querySelector('span'),
+    walkLabel = walkButton.textContent,
+    orbitTarget = new T.Vector3(),
+    keys = new Set(),
+    stick = new T.Vector2(),
+    input = new T.Vector2(),
+    velocity = new T.Vector2();
+  let walking = false,
+    yaw = 0,
+    pitch = 0,
+    drag = null;
+
+  function releaseStick() {
+    drag = null;
+    stick.set(0, 0);
+    thumb.style.translate = '';
+  }
+  function resetInput() {
+    ptr.clear();
+    pd = 0;
+    dn = lt = null;
+    keys.clear();
+    velocity.set(0, 0);
+    releaseStick();
+  }
+  window.addEventListener('blur', resetInput);
+  document.addEventListener('visibilitychange', resetInput);
+  document.addEventListener('focusin', (e) => {
+    if (walking && e.target instanceof HTMLInputElement) resetInput();
+  });
+
+  const ride = createRide(sc),
+    rideBtn = document.querySelector('#ride'),
+    cameraBtn = document.querySelector('#perspective'),
+    speedometer = document.querySelector('#speed');
+  const player = { x: 12, z: 3.8, yaw: 0, speed: 0, riding: false, vehicle: 'bike' };
+  let third = false,
+    look = 0,
+    throttle = 0,
+    height = 0,
+    jumpSpeed = 0;
+  let parking = load('park', [12, 9.5, -Math.PI / 2]);
+  if (
+    !Array.isArray(parking) ||
+    !parking.every(Number.isFinite) ||
+    parking.length !== 3 ||
+    !canWalk(parking[0], parking[1]) ||
+    home.floor(parking[0], parking[1])
+  )
+    parking = [12, 9.5, -Math.PI / 2];
+  ride.vehicle.position.set(parking[0], 0, parking[1]);
+  ride.vehicle.rotation.y = parking[2];
+  preference('outfit', ride.dress);
+  preference('vehicle', (kind) => {
+    if (player.riding) park();
+    player.vehicle = kind;
+    ride.select(kind);
+  });
+  function park() {
+    const { x, z } = tgt;
+    ride.vehicle.rotation.set(0, yaw, 0);
+    ride.vehicle.position.set(x, 0, z);
+    save('park', [x, z, yaw]);
+    const gap = vehicles[player.vehicle].side + 0.85;
+    for (const side of [1, -1]) {
+      const u = x + Math.cos(yaw) * side * gap,
+        v = z - Math.sin(yaw) * side * gap;
+      if (canWalk(u, v)) {
+        tgt.set(u, 0.65, v);
+        break;
+      }
+    }
+    player.riding = false;
+    throttle = look = 0;
+    third = false;
+    rideBtn.setAttribute('aria-pressed', 'false');
+    speedometer.hidden = true;
+    resetInput();
+  }
+  function mount() {
+    if (flying) toggleFlight();
+    if (player.riding) {
+      park();
+      return;
+    }
+    if (!walking) setWalking(true);
+    if (home.inside(tgt.x, tgt.z)) return notify('Step outside to ride.');
+    const parked = ride.vehicle.position;
+    let x = parked.x,
+      z = parked.z,
+      angle = ride.vehicle.rotation.y;
+    if (home.floor(tgt.x, tgt.z)) {
+      x = 12;
+      z = 9.5;
+      angle = -Math.PI / 2;
+    } else if (Math.hypot(tgt.x - x, tgt.z - z) > 9) {
+      x = tgt.x;
+      z = tgt.z;
+      angle = yaw;
+      if (!driveable(x, z, angle)) return notify('Move onto a clear stretch of road.');
+    }
+    resetInput();
+    tgt.set(x, 0.65, z);
+    yaw = angle;
+    pitch = look = height = jumpSpeed = 0;
+    player.riding = third = true;
+    rideBtn.setAttribute('aria-pressed', 'true');
+    speedometer.hidden = false;
+    notify('W accelerate · A / D steer · S reverse · Space brake · B park');
+  }
+  function setWalking(enabled) {
+    if (flying) toggleFlight();
+    if (enabled && tw) {
+      const [x, y, z, angle, polar, radius] = tw.v;
+      tgt.set(x, y, z);
+      az = angle;
+      pol = polar;
+      rad = radius;
+    }
+    if (player.riding) park();
+    resetInput();
+    walking = enabled;
+    tw = null;
+    lastIn = performance.now();
+    az0 = az;
+    walkButton.textContent = walking ? 'Orbit view' : walkLabel;
+    third = false;
+    jumpSpeed = height = look = 0;
+    if (walking) {
+      orbitTarget.copy(tgt);
+      tgt.set(0, 0.65, 9.5);
+      yaw = pitch = 0;
+      if (rad < 40)
+        for (let d = Math.min(6, rad); d <= 24; d += 0.5) {
+          const x = orbitTarget.x + d * Math.sin(az),
+            z = orbitTarget.z + d * Math.cos(az);
+          if (canWalk(x, z)) {
+            tgt.set(x, 0.65, z);
+            yaw = az;
+            break;
+          }
+        }
+      cam.rotation.set(0, yaw, 0, 'YXZ');
+    } else {
+      tgt.copy(orbitTarget);
+      ride.update(player, 0, 0, 0, false, false, false);
+    }
+  }
+  const flyButton = document.querySelector('#fly');
+  const takeoff = new T.Vector3();
+  let flying = false;
+  function toggleFlight() {
+    if (!walking) setWalking(true);
+    if (player.riding) park();
+    resetInput();
+    flying = !flying;
+    third = false;
+    jumpSpeed = height = 0;
+    if (flying) {
+      takeoff.copy(tgt);
+      ride.update(player, 0, 0, 0, false, false, false);
+      notify('Free flight · Look and move · Space up · Q down · F land');
+    } else {
+      if (!canWalk(tgt.x, tgt.z)) {
+        tgt.copy(takeoff);
+        notify('Landing blocked · Back at takeoff');
+      }
+      tgt.y = home.floor(tgt.x, tgt.z) + 0.65;
+      pitch = 0;
+    }
+    flyButton.textContent = flying ? 'Land here (F)' : 'Free flight (F)';
+  }
+  flyButton.onclick = toggleFlight;
+  function returnHome() {
+    if (flying) toggleFlight();
+    if (!walking) setWalking(true);
+    if (player.riding) park();
+    resetInput();
+    tgt.set(12, 1.25, 3.8);
+    third = false;
+    yaw = look = height = jumpSpeed = 0;
+    pitch = -0.12;
+    cam.rotation.set(pitch, 0, 0, 'YXZ');
+  }
+  function perspective() {
+    if (flying) return toggleFlight();
+    if (!walking) return setWalking(true);
+    if (home.inside(tgt.x, tgt.z)) return notify('First person inside the house.');
+    third = !third;
+  }
+  function jump() {
+    if (walking && !player.riding && !height && !home.inside(tgt.x, tgt.z)) jumpSpeed = 3.5;
+  }
+  document.querySelector('#returnHome').onclick = returnHome;
+  walkButton.onclick = () => setWalking(!walking);
+  cameraBtn.onclick = perspective;
+  rideBtn.onclick = mount;
+  R.domElement.addEventListener('dblclick', jump);
+  document.addEventListener('focusin', () => {
+    if (document.querySelector('dialog[open]')) {
+      if (document.pointerLockElement) document.exitPointerLock();
+      resetInput();
+    }
+  });
+  window.addEventListener('keydown', (e) => {
+    if (e.altKey || e.metaKey || document.querySelector('dialog[open]')) return;
+    if (e.ctrlKey) return;
+    if (flying && e.code === 'KeyQ') keys.add(e.code);
+    if (e.code === 'KeyF' && !e.repeat) return toggleFlight();
+    if (e.code === 'KeyB' && !e.repeat) return mount();
+    if (e.code === 'KeyV' && !e.repeat) return perspective();
+    if (!walking && /^(Key[WASD]|Arrow)/.test(e.code)) setWalking(true);
+    if (!walking || !/^(Key[WASD]|Arrow(Up|Down|Left|Right)|Space|ShiftLeft|ShiftRight)$/.test(e.code))
+      return;
+    e.preventDefault();
+    if (!flying && e.code === 'Space' && !e.repeat) jump();
+    keys.add(e.code);
+  });
+  window.addEventListener('keyup', (e) => keys.delete(e.code));
+
+  function moveStick(e) {
+    if (e.pointerId !== drag?.id) return;
+    stick
+      .set(e.clientX - drag.x, e.clientY - drag.y)
+      .divideScalar(drag.radius)
+      .clampLength(0, 1);
+    thumb.style.translate = `${stick.x * drag.radius}px ${stick.y * drag.radius}px`;
+  }
+  joystick.addEventListener('pointerdown', (e) => {
+    if (drag) return;
+    if (!walking) setWalking(true);
+    const r = joystick.getBoundingClientRect();
+    drag = {
+      id: e.pointerId,
+      x: r.left + r.width / 2,
+      y: r.top + r.height / 2,
+      radius: (r.width - thumb.offsetWidth) / 2,
+    };
+    joystick.setPointerCapture(e.pointerId);
+    moveStick(e);
+  });
+  joystick.addEventListener('pointermove', moveStick);
+  const endStick = (e) => {
+    if (e.pointerId === drag?.id) releaseStick();
+  };
+  joystick.addEventListener('pointerup', endStick);
+  joystick.addEventListener('pointercancel', endStick);
+  joystick.addEventListener('lostpointercapture', endStick);
+
+  function driveable(x, z, a) {
+    const { axle, side } = vehicles[player.vehicle],
+      s = Math.sin(a),
+      c = Math.cos(a);
+    for (let i = -1; i <= 1; i++) {
+      const u = x + i * s * axle,
+        v = z + i * c * axle;
+      if (!canWalk(u, v) || home.floor(u, v)) return false;
+      if (side && (!canWalk(u + c * side, v - s * side) || !canWalk(u - c * side, v + s * side)))
+        return false;
+    }
+    return true;
+  }
+  function stepWalk(dt) {
+    const k = 1 - Math.exp(-16 * dt);
+    const x0 = tgt.x,
+      z0 = tgt.z;
+    input.copy(stick);
+    if (keys.has('KeyW') || keys.has('ArrowUp')) input.y--;
+    if (keys.has('KeyS') || keys.has('ArrowDown')) input.y++;
+    if (keys.has('KeyA')) input.x--;
+    if (keys.has('KeyD')) input.x++;
+    const steer = Number(keys.has('ArrowRight')) - Number(keys.has('ArrowLeft'));
+    if (player.riding) input.x = cl(input.x + steer, -1, 1);
+    else yaw -= steer * dt * 2.2;
+    const brake = keys.has('Space');
+    if (flying) {
+      const speed = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 26 : 8;
+      velocity.lerp(input.clampLength(0, 1).multiplyScalar(speed), k);
+      cam.rotation.set(pitch, yaw, 0, 'YXZ');
+      cam.position.copy(tgt);
+      cam.translateX(velocity.x * dt);
+      cam.translateZ(velocity.y * dt);
+      cam.position.y += (Number(brake) - Number(keys.has('KeyQ'))) * dt * speed;
+      cam.position.y = cl(cam.position.y, -0.65, 85);
+      tgt.copy(cam.position);
+      cam.position.y += 1;
+      return;
+    }
+    if (player.riding) {
+      const spec = vehicles[player.vehicle];
+      const target = brake ? 0 : -input.y * (input.y > 0 ? 3 : spec.max);
+      const accel = brake || target * throttle < 0 ? 14 : target === 0 ? 4 : spec.accel;
+      throttle += cl(target - throttle, -accel * dt, accel * dt);
+      const turn = yaw - input.x * dt * 1.85 * cl(throttle / 2, -1, 1);
+      if (driveable(tgt.x, tgt.z, turn)) yaw = turn;
+      const n = Math.max(1, Math.ceil((Math.abs(throttle) * dt) / 0.14));
+      for (let i = 0; i < n; i++) {
+        const x = tgt.x - (Math.sin(yaw) * throttle * dt) / n,
+          z = tgt.z - (Math.cos(yaw) * throttle * dt) / n;
+        if (!driveable(x, z, yaw)) {
+          throttle = 0;
+          break;
+        }
+        tgt.x = x;
+        tgt.z = z;
+      }
+      if (!ptr.size) look *= 1 - k * 0.35;
+      const speed = `${Math.round(Math.abs(throttle) * 3.6)} km/h`;
+      if (speedometer.textContent !== speed) speedometer.textContent = speed;
+    } else {
+      const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || stick.length() > 0.88;
+      velocity.lerp(input.clampLength(0, 1).multiplyScalar(run ? 5 : 2.6), k);
+      const s = Math.sin(yaw),
+        c = Math.cos(yaw);
+      const dx = (velocity.x * c + velocity.y * s) * dt,
+        dz = (velocity.y * c - velocity.x * s) * dt;
+      if (dx && canWalk(tgt.x + dx, tgt.z)) tgt.x += dx;
+      if (dz && canWalk(tgt.x, tgt.z + dz)) tgt.z += dz;
+      jumpSpeed -= 9.81 * dt;
+      height = Math.max(0, height + jumpSpeed * dt);
+      if (!height) jumpSpeed = 0;
+    }
+    const floor = home.floor(tgt.x, tgt.z) + height;
+    tgt.y += (floor + 0.65 - tgt.y) * k;
+    const distance = Math.hypot(tgt.x - x0, tgt.z - z0);
+    const chase = third && !home.inside(tgt.x, tgt.z) && !home.floor(tgt.x, tgt.z);
+    Object.assign(player, { x: tgt.x, z: tgt.z, yaw, speed: dt ? distance / dt : 0 });
+    const heading = yaw + look;
+    cam.rotation.set(pitch - (chase ? 0.28 : 0), heading, 0, 'YXZ');
+    cam.position.copy(tgt);
+    cam.position.y += 1;
+    if (chase) {
+      const range = player.riding ? 4.2 : 2.9;
+      for (let d = 0.2; d <= range; d += 0.2) {
+        const x = tgt.x + Math.sin(heading) * d,
+          z = tgt.z + Math.cos(heading) * d;
+        if (!canWalk(x, z)) break;
+        cam.position.set(x, tgt.y + 1 + d * 0.25, z);
+      }
+    }
+    ride.update(
+      player,
+      floor,
+      distance * (throttle < 0 ? -1 : 1),
+      input.x,
+      brake,
+      height > 0,
+      chase && cam.position.distanceToSquared(tgt) > 1.36,
+    );
+  }
+  function update(ms, dt) {
+    if (walking) {
+      if (document.querySelector('dialog[open]')) throttle = 0;
+      return stepWalk(dt);
+    }
+    if (ms - lastIn > 4000 && !ptr.size && pol > 0.1)
+      az = az0 + Math.sin((ms - lastIn - 4000) * 0.00012) * 0.3;
+    else az0 = az;
+    stepTw(ms);
+    if (lastIn === 0 && rad > 46.05) rad += (46 - rad) * Math.min(1, dt * 1.1);
+    place();
+  }
+  setWalking(true);
+  returnHome();
+  return {
+    target: tgt,
+    update,
+    get player() {
+      return walking && !flying ? player : null;
+    },
+  };
+}
