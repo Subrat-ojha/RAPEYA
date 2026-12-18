@@ -24,7 +24,7 @@ guide.addEventListener('click', (e) => {
 function action() {
   const p = controls.player;
   if (!p || p.riding) return null;
-  return home.action(p.x, p.z) ?? (home.inside(p.x, p.z) ? null : activities.action(p));
+  return activities.baba(p) ?? home.action(p.x, p.z) ?? (home.inside(p.x, p.z) ? null : activities.action(p));
 }
 interact.onclick = () => {
   const current = action();
@@ -186,7 +186,8 @@ function hud() {
 let last = 0,
   next = 0;
 function frame(ms) {
-  const dt = Math.min((ms - last) / 1000, 0.05);
+  const elapsed = (ms - last) / 1000;
+  const dt = Math.min(elapsed, 0.05);
   last = ms;
   adapt(ms);
   controls.update(ms, dt);
@@ -195,7 +196,7 @@ function frame(ms) {
     cam.near = near;
     cam.updateProjectionMatrix();
   }
-  animate(ms, dt, controls.player);
+  animate(ms, Math.min(elapsed, 0.15), controls.player);
   peers(dt);
   updateVegetation();
   updateListener(cam, controls.target);

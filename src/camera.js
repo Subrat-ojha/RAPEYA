@@ -116,6 +116,11 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     shop: [0, 1.9, 1.5, 0.08, 1.45, 7.5],
     grill: [-10.5, 1, 5.2, 0.55, 1.38, 6.5],
     home: [12, 1.9, 2, -0.25, 1.42, 15],
+    driveway: [5.05, 0.78, 2.96, 0.02, 1.24, 3.6],
+    hall: [12.03, 1.86, -2.05, -0.06, 1.46, 3.52],
+    school: [-18.7, 1.72, 45, 2.2, 1.38, 6.4],
+    family: [8.38, 1.61, -2.15, 0.1, 1.42, 2.54],
+    entry: [13.97, 1.94, 1.31, 3.01, 1.53, 2.65],
     temple: [47, 4.5, 29, -1.3, 1.45, 19],
     pond: [21, 0, 23, 0.1, 0.8, 34],
   };
@@ -560,7 +565,8 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
       if (document.querySelector('dialog[open]')) throttle = 0;
       return stepWalk(dt);
     }
-    if (ms - lastIn > 4000 && !ptr.size && pol > 0.1)
+    // Close views can swing through the gate or a wall.
+    if (ms - lastIn > 4000 && !ptr.size && pol > 0.1 && rad > 4 && !home.inside(cam.position.x, cam.position.z))
       az = az0 + Math.sin((ms - lastIn - 4000) * 0.00012) * 0.3;
     else az0 = az;
     stepTw(ms);

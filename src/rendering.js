@@ -1,12 +1,15 @@
 import * as T from 'three';
 export const R = new T.WebGLRenderer({ powerPreference: 'high-performance' });
 R.shadowMap.enabled = true;
-R.shadowMap.type = T.BasicShadowMap;
-// The fixed moon and shop lights share a static shadow cache.
+R.shadowMap.type = T.PCFSoftShadowMap;
+// The shop light stays cached; the celestial light refreshes as its angle changes.
 R.shadowMap.autoUpdate = false;
 R.shadowMap.needsUpdate = true;
 R.domElement.addEventListener('webglcontextrestored', () => {
   R.shadowMap.needsUpdate = true;
+  sc.traverse((o) => {
+    if (o.castShadow && o.shadow) o.shadow.needsUpdate = true;
+  });
 });
 R.toneMapping = T.ACESFilmicToneMapping;
 R.toneMappingExposure = 1.2;
@@ -55,6 +58,28 @@ rs();
 document.addEventListener('visibilitychange', () => {
   sampleStart = frames = 0;
 });
+export function trackShadows(light) {
+  const { shadow, target } = light;
+  shadow.camera.updateProjectionMatrix();
+  shadow.normalBias = 0.035;
+  sc.add(target);
+  const focus = new T.Vector3(), lastDirection = new T.Vector3();
+  return (direction, canopy) => {
+    // Snap the cache to neighbourhoods, not to each footstep.
+    cam.getWorldDirection(focus);
+    focus.multiplyScalar(Math.min(90, cam.position.y / Math.max(0.3, -focus.y))).add(cam.position);
+    focus.set(Math.round(focus.x / 20) * 20, 0, Math.round(focus.z / 20) * 20);
+    if (!target.position.equals(focus) || lastDirection.distanceToSquared(direction) > 0.00004 ||
+        canopy !== lastCanopy) {
+      lastDirection.copy(direction);
+      lastCanopy = canopy;
+      target.position.copy(focus);
+      R.shadowMap.needsUpdate = true;
+    }
+    light.position.copy(target.position).addScaledVector(direction, 94);
+  };
+}
+let lastCanopy;
 const cl = T.MathUtils.clamp;
 export const patches = [],
   foliage = [];

@@ -281,7 +281,7 @@ btn.onclick = () => {
       on = true;
       spatial();
       [3900, 4200, 4500].forEach((f, i) => schedule(() => chirp(f), i * 300));
-      btn.textContent = 'Turn off night sounds';
+      btn.textContent = 'Turn off village sounds';
     } else {
       on = false;
       timers.forEach(clearTimeout);
@@ -289,7 +289,7 @@ btn.onclick = () => {
       S.mix.disconnect();
       S.nodes.forEach((n) => n.stop());
       S = {};
-      btn.textContent = 'Turn on night sounds';
+      btn.textContent = 'Turn on village sounds';
     }
     btn.setAttribute('aria-pressed', String(on));
   } catch (e) {

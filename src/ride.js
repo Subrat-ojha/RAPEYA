@@ -1,5 +1,10 @@
 import * as T from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import tankUrl from './assets/vehicles/tank.jpg';
+import motorUrl from './assets/vehicles/motor.jpg';
+import badgeUrl from './assets/vehicles/badge.jpg';
 import { batch } from './rendering.js';
+import { human, stride } from './human.js';
 
 // Distances are metres from the axle midpoint, with the front pointing down -Z.
 export const vehicles = {
@@ -18,101 +23,46 @@ function joint(parent, x, y, z) {
   return g;
 }
 
-// All of Subrat's moving parts share a draw call. Joints are local to the hips.
 function createRider(sc) {
-  const hips = new T.Group(),
-    torso = joint(hips, 0, 0, 0),
-    head = joint(torso, 0, 0.71, 0),
-    skin = 0x985332,
-    hair = 0x130d0b,
-    pants = 0x17253c,
-    parts = [],
-    colors = [],
-    sleeves = [],
-    limbs = [];
-  function ball(parent, color, x, y, z, w, h, d) {
-    const part = joint(parent, x, y, z);
-    part.scale.set(w, h, d);
-    if (color === shirts.blue) sleeves.push(parts.length);
-    parts.push(part);
-    colors.push(color);
-  }
-  ball(hips, pants, 0, 0, 0, 0.2, 0.12, 0.14);
-  ball(torso, shirts.blue, 0, 0.28, 0, 0.23, 0.37, 0.16);
-  ball(torso, shirts.blue, 0, 0.1, 0, 0.21, 0.16, 0.15);
-  ball(torso, skin, 0, 0.55, 0, 0.078, 0.12, 0.08);
-  ball(torso, 0xece0cc, 0, 0.54, 0, 0.12, 0.035, 0.11);
-  ball(head, skin, 0, 0, 0, 0.138, 0.175, 0.143);
-  ball(head, hair, 0, 0.105, 0.014, 0.154, 0.104, 0.158);
-  ball(head, hair, 0, 0.04, 0.082, 0.14, 0.127, 0.08);
-  ball(head, skin, 0, -0.02, -0.13, 0.024, 0.031, 0.03);
-  ball(head, hair, 0, -0.062, -0.127, 0.061, 0.014, 0.015);
-  for (const s of [-1, 1]) {
-    ball(head, hair, s * 0.054, 0.014, -0.13, 0.018, 0.012, 0.01);
-    ball(head, skin, s * 0.133, 0, 0, 0.03, 0.047, 0.031);
-    const arm = joint(torso, s * 0.215, 0.47, 0),
-      elbow = joint(arm, 0, -0.31, 0),
-      leg = joint(hips, s * 0.105, 0, 0),
-      knee = joint(leg, 0, -0.43, 0);
-    ball(arm, shirts.blue, 0, -0.105, 0, 0.085, 0.19, 0.094);
-    ball(arm, skin, 0, -0.26, 0, 0.059, 0.12, 0.062);
-    ball(elbow, skin, 0, -0.14, 0, 0.056, 0.19, 0.061);
-    ball(elbow, skin, 0, -0.32, 0, 0.056, 0.083, 0.052);
-    ball(leg, pants, 0, -0.2, 0, 0.098, 0.28, 0.107);
-    ball(knee, pants, 0, -0.19, 0, 0.078, 0.26, 0.083);
-    ball(knee, hair, 0, -0.417, -0.05, 0.077, 0.058, 0.143);
-    ball(knee, 0xe0d3b6, 0, -0.455, -0.05, 0.075, 0.02, 0.14);
-    limbs.push({ s, arm, elbow, leg, knee });
-  }
-  const mesh = new T.InstancedMesh(
-    new T.SphereGeometry(1, 10, 7),
-    new T.MeshLambertMaterial(),
-    parts.length,
-  );
-  mesh.name = 'Subrat Ojha';
-  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  const tint = new T.Color();
-  colors.forEach((c, i) => mesh.setColorAt(i, tint.setHex(c)));
-  sc.add(mesh);
-  function dress(color) {
-    for (const i of sleeves) mesh.setColorAt(i, tint.setHex(shirts[color]));
-    mesh.instanceColor.needsUpdate = true;
-  }
-  function pose(p, y, lean, phase, jumping) {
-    const seated = p.riding,
-      cycling = seated && p.vehicle === 'cycle';
-    const stride = Math.min(1, p.speed / 3),
-      swing = stride * Math.sin(phase);
-    hips.position.set(
-      0,
-      seated ? vehicles[p.vehicle].seat : 0.91 + Math.abs(swing) * 0.045,
-      seated ? 0.16 : 0,
-    );
-    torso.rotation.x = seated ? -0.21 : -stride * 0.11;
-    head.rotation.x = -torso.rotation.x;
-    for (const { s, arm, elbow, leg, knee } of limbs) {
-      const step = s * swing;
-      arm.rotation.set(seated ? 1.08 : jumping ? 0.9 : -0.5 * step, 0, s * (jumping ? 0.75 : 0.12));
-      elbow.rotation.x = seated ? 0.91 : 0.22 + stride * 0.4;
-      leg.position.x = s * (seated ? 0.185 : 0.105);
-      leg.rotation.x = seated
-        ? 1.02 + (cycling ? 0.39 * s * Math.sin(phase) : 0)
-        : jumping
-          ? 0.65
-          : step * 0.62;
-      knee.rotation.x = seated
-        ? -1.34 + (cycling ? 0.5 * s * Math.cos(phase) : 0)
-        : jumping
-          ? -1.05
-          : -Math.max(0, -step) * 0.78;
+  const rig = human({ sh: shirts.blue, lg: 0x243149, sk: 0x995633 });
+  const { g, hips, torso, head, legs, arm, other, el, otherElbow } = rig;
+  g.name = 'Subrat Ojha';
+  sc.add(g);
+  let phase = 0;
+  function pose(p, y, lean, distance, jumping) {
+    g.position.set(p.x, y, p.z);
+    g.rotation.set(0, p.yaw + Math.PI, -lean, 'YXZ');
+    if (!p.riding) {
+      const swing = stride(rig, Math.abs(distance), p.speed);
+      arm.rotation.x = jumping ? -0.9 : swing - 0.12;
+      other.rotation.x = jumping ? -0.9 : -swing - 0.12;
+      el.rotation.x = otherElbow.rotation.x = -0.25 - Math.min(1, p.speed / 5) * 0.63;
+      head.rotation.x = -torso.rotation.x;
+      if (jumping)
+        for (const leg of legs) {
+          leg.rotation.x = -0.62;
+          leg.knee.rotation.x = 1.12;
+        }
+      return;
     }
-    mesh.position.set(p.x, y, p.z);
-    mesh.rotation.set(0, p.yaw, lean, 'YXZ');
-    hips.updateMatrixWorld();
-    for (let i = 0; i < parts.length; i++) mesh.setMatrixAt(i, parts[i].matrixWorld);
-    mesh.instanceMatrix.needsUpdate = true;
+    phase += distance * 1.75;
+    hips.position.y = vehicles[p.vehicle].seat + 0.085;
+    hips.position.z = -0.16;
+    hips.rotation.y = torso.rotation.y = 0;
+    torso.rotation.x = 0.24;
+    head.rotation.x = -0.2;
+    arm.rotation.x = other.rotation.x = -1.27;
+    el.rotation.x = otherElbow.rotation.x = -0.61;
+    for (let i = 0; i < 2; i++) {
+      const leg = legs[i],
+        pedal = p.vehicle === 'cycle' ? (i ? -1 : 1) * Math.sin(phase) : 0;
+      leg.rotation.x = -1.13 + 0.38 * pedal;
+      leg.rotation.y = i ? -0.23 : 0.23;
+      leg.knee.rotation.x = 1.39 - 0.52 * pedal;
+      leg.knee.foot.rotation.x = -leg.rotation.x - leg.knee.rotation.x;
+    }
   }
-  return { mesh, pose, dress };
+  return { mesh: g, pose, dress: (color) => rig.dress(shirts[color]) };
 }
 
 const box = new T.BoxGeometry(),
@@ -122,12 +72,24 @@ const black = 0x111419,
   silver = 0xc8d4d9,
   gold = 0xffbc32,
   red = 0xc32b20;
-function makeVehicle(kind) {
+const bikeFinishes = new Map();
+function bikeFinish(url) {
+  if (!bikeFinishes.has(url)) {
+    const map = new T.TextureLoader().load(url);
+    map.encoding = T.sRGBEncoding;
+    map.anisotropy = 4;
+    bikeFinishes.set(url, new T.MeshStandardMaterial({ map, roughness: 0.3 }));
+  }
+  return bikeFinishes.get(url);
+}
+
+export function makeVehicle(kind) {
   const root = new T.Group(),
     wheels = [],
     materials = new Map();
   const { axle, side, seat } = vehicles[kind];
-  const cycle = kind === 'cycle',
+  const bike = kind === 'bike',
+    cycle = kind === 'cycle',
     tractor = kind === 'tractor',
     auto = kind === 'auto';
   const paint = tractor
@@ -140,6 +102,10 @@ function makeVehicle(kind) {
           ? 0x78cee7
           : red;
   root.name = kind;
+  if (bike) {
+    materials.set(black, new T.MeshStandardMaterial({ color: 0x020405, roughness: 0.39 }));
+    materials.set(steel, new T.MeshStandardMaterial({ color: 0xb4c3ce, metalness: 0.44, roughness: 0.21 }));
+  }
   function part(parent, geometry, color, x, y, z, w, h, d, tilt = 0) {
     if (!materials.has(color))
       materials.set(color, new T.MeshStandardMaterial({ color, roughness: 0.52 }));
@@ -159,8 +125,10 @@ function makeVehicle(kind) {
     part(spin, ring, black, 0, 0, 0, 1, 1, 1).rotation.y = Math.PI / 2;
     const rim = new T.TorusGeometry(r - width, 0.016, 5, 28);
     part(spin, rim, silver, 0, 0, 0, 1, 1, 1).rotation.y = Math.PI / 2;
-    for (let i = 0; i < 6; i++) {
-      part(spin, box, steel, 0, 0, 0, 0.023, (r - width) * 2, cycle ? 0.009 : 0.026, (i * Math.PI) / 6);
+    const spokes = bike ? 18 : 6;
+    for (let i = 0; i < spokes; i++) {
+      part(spin, box, steel, 0, 0, 0, bike ? 0.005 : 0.023, (r - width) * 2,
+        bike ? 0.004 : cycle ? 0.009 : 0.026, (i * Math.PI) / spokes);
     }
     part(spin, oval, tractor ? gold : steel, 0, 0, 0, width * 1.4, r * 0.67, r * 0.67);
     if (tractor)
@@ -176,7 +144,7 @@ function makeVehicle(kind) {
     if (tractor || s === 1) wheel(tractor ? side * s : 0, -axle, front, width);
     if (side || s === 1) wheel(s * side, axle, tractor ? 0.61 : front, tractor ? 0.33 : width);
   }
-  block(black, 0, seat - 0.135, 0.22, 0.35, 0.13, cycle ? 0.3 : 0.65);
+  if (!bike) block(black, 0, seat - 0.135, 0.22, 0.35, 0.13, cycle ? 0.3 : 0.65);
   block(steel, 0, seat + 0.2, -0.48, 0.73, 0.046, 0.046);
   for (const s of [-1, 1]) {
     block(black, s * 0.31, seat + 0.2, -0.48, 0.16, 0.063, 0.066);
@@ -198,25 +166,65 @@ function makeVehicle(kind) {
       round(silver, s * 0.375, 1.31, -0.5, 0.14, 0.1, 0.047);
     }
   }
-  if (kind === 'bike') {
-    // Tank, pinstripes, finned cylinder, exhaust and double rear suspension.
-    round(paint, 0, 0.81, -0.245, 0.48, 0.36, 0.66, -0.19);
-    round(gold, 0, 0.83, -0.24, 0.486, 0.064, 0.61, -0.19);
-    round(steel, 0, 0.986, -0.26, 0.105, 0.042, 0.105);
-    block(red, 0, 0.65, 0.38, 0.32, 0.16, 0.89);
-    block(black, 0, 0.41, -0.15, 0.32, 0.33, 0.49, -0.23);
-    for (let i = 0; i < 5; i++) block(steel, 0, 0.43 + i * 0.047, -0.23, 0.36, 0.018, 0.27);
-    round(steel, 0, 0.37, 0.03, 0.42, 0.32, 0.33);
-    block(steel, 0.205, 0.25, 0.36, 0.111, 0.11, 1.12, -0.09);
-    block(black, 0.205, 0.3, 0.93, 0.085, 0.083, 0.02);
-    for (const s of [-1, 1]) {
-      block(steel, s * 0.122, 0.34, 0.38, 0.046, 0.057, 0.72);
-      block(steel, s * 0.138, 0.52, 0.61, 0.055, 0.45, 0.055, -0.52);
-      block(black, s * 0.22, 0.28, -0.08, 0.15, 0.053, 0.09);
-      block(gold, s * 0.17, 0.7, 0.85, 0.065, 0.068, 0.072);
+  if (bike) {
+    const enamel = 0x010a0b, leather = 0x07070a;
+    function rounded(color, x, y, z, w, h, d, radius, tilt = 0) {
+      return part(root, new RoundedBoxGeometry(w, h, d, 3, radius), color, x, y, z, 1, 1, 1, tilt);
     }
-    round(red, 0, 0.7, -0.71, 0.21, 0.077, 0.52);
+    function pipe(color, radius, points) {
+      const path = new T.CatmullRomCurve3(points.map(([x, y, z]) => new T.Vector3(x, y, z)));
+      part(root, new T.TubeGeometry(path, 20, radius, 8), color, 0, 0, 0, 1, 1, 1);
+    }
+    // Taper the tank toward the saddle, retaining the wraparound enamel UVs.
+    const tank = new T.SphereGeometry(1, 40, 24);
+    const { position } = tank.attributes;
+    for (let i = 0; i < position.count; i++) {
+      const x = position.getX(i), y = position.getY(i), z = position.getZ(i);
+      position.setXYZ(i, x * (0.204 - z * 0.04), y * (0.152 - z * 0.027) - z * 0.04, z * 0.29);
+    }
+    tank.computeVertexNormals();
+    const fuel = new T.Mesh(tank, bikeFinish(tankUrl));
+    fuel.position.set(0, 0.853, -0.245);
+    root.add(fuel);
+    round(steel, 0, 1.012, -0.31, 0.094, 0.026, 0.094);
+    rounded(leather, 0, 0.786, 0.146, 0.348, 0.142, 0.39, 0.07, -0.11);
+    rounded(leather, 0, 0.826, 0.547, 0.316, 0.138, 0.37, 0.067);
+    rounded(black, 0, 0.804, 0.556, 0.326, 0.154, 0.047, 0.022);
+    rounded(enamel, 0, 0.584, 0.16, 0.365, 0.269, 0.35, 0.08);
+    rounded(black, 0, 0.45, -0.166, 0.31, 0.4, 0.36, 0.075, -0.22);
+    for (let i = 0; i < 9; i++) block(steel, 0, 0.49 + i * 0.025, -0.2, 0.34, 0.009, 0.25);
+    round(steel, 0, 0.36, 0, 0.43, 0.32, 0.38);
+    const engine = new T.CircleGeometry(0.133, 28);
+    for (const s of [-1, 1]) {
+      const casing = new T.Mesh(engine, bikeFinish(motorUrl));
+      casing.position.set(s * 0.212, 0.36, 0);
+      casing.rotation.y = s * Math.PI / 2;
+      root.add(casing);
+      pipe(black, 0.02, [[s * 0.13, 0.37, 0.72], [s * 0.14, 0.31, 0.21], [s * 0.14, 0.72, 0.4]]);
+      pipe(steel, 0.022, [[s * 0.135, 0.34, 0.72], [s * 0.14, 0.68, 0.48]]);
+      for (let i = 0; i < 9; i++)
+        round(steel, s * 0.14, 0.38 + i * 0.026, 0.69 - i * 0.018, 0.069, 0.015, 0.072, -0.6);
+      pipe(black, 0.018, [[s * 0.14, 0.68, -0.32], [s * 0.28, 0.57, -0.35],
+        [s * 0.28, 0.29, -0.29], [s * 0.14, 0.27, -0.25]]);
+      block(black, s * 0.22, 0.28, -0.08, 0.15, 0.053, 0.09);
+      round(steel, s * 0.164, 0.573, 0.967, 0.092, 0.092, 0.12);
+      round(0xe55204, s * 0.164, 0.573, 1.016, 0.083, 0.083, 0.044);
+    }
+    for (const z of [-axle, axle]) {
+      const guard = new T.TorusGeometry(0.29, 0.086, 12, 36, 2.44);
+      part(root, guard, enamel, 0, 0.339, z, 1, 1, 1).rotation.set(0, Math.PI / 2, 0.35);
+    }
+    pipe(steel, 0.035, [[0.13, 0.56, -0.29], [0.195, 0.25, -0.35], [0.2, 0.184, -0.18], [0.2, 0.22, 0.69]]);
+    const muffler = new T.CylinderGeometry(0.058, 0.048, 0.68, 20);
+    part(root, muffler, steel, 0.207, 0.24, 0.72, 1, 1, 1, 1.49);
+    round(black, 0.207, 0.268, 1.06, 0.08, 0.08, 0.015);
     round(black, 0, 0.96, -0.605, 0.31, 0.3, 0.24);
+    rounded(enamel, 0, 0.625, 0.88, 0.192, 0.084, 0.28, 0.04, 0.59);
+    const lettering = new T.Mesh(new T.PlaneGeometry(0.113, 0.066), bikeFinish(badgeUrl));
+    lettering.position.set(0, 0.725, 0.88);
+    lettering.rotation.x = -0.98;
+    root.add(lettering);
+    round(steel, 0, 0.595, 0.991, 0.178, 0.178, 0.167);
   } else if (cycle) {
     block(paint, 0, 0.59, 0.12, 0.043, 0.63, 0.044, 0.19);
     block(paint, 0, 0.79, -0.16, 0.044, 0.044, 0.69, 0.09);
@@ -250,14 +258,19 @@ function makeVehicle(kind) {
     block(black, 0, 0.78, 0.2, 0.32, 0.39, 0.32);
     for (const s of [-1, 1]) block(paint, s * side, 1.31, axle, 0.48, 0.082, 1.08);
   }
-  if (!cycle) block(0xf8e9be, 0, 0.54, axle + 0.34, 0.27, 0.096, 0.025, 0.21);
+  if (!cycle) block(0xf8e9be, 0, bike ? 0.445 : 0.54, axle + 0.34, 0.27, 0.096, 0.025, 0.21);
   batch(root, new Set());
   const lamp = new T.Mesh(oval, new T.MeshBasicMaterial({ color: 0xffe6a1 }));
   lamp.scale.setScalar(cycle ? 0.095 : 0.215);
   lamp.position.set(0, cycle ? 1 : 0.96, tractor ? -1.46 : auto ? -1.08 : -axle);
-  const tail = new T.Mesh(box, new T.MeshBasicMaterial({ color: 0xaf1611 }));
-  tail.scale.set(cycle ? 0.085 : 0.21, 0.079, 0.062);
-  tail.position.set(0, cycle ? 0.8 : 0.705, cycle ? 0.28 : auto ? 1.18 : axle + 0.17);
+  const tail = new T.Mesh(bike ? oval : box, new T.MeshBasicMaterial({ color: 0xaf1611 }));
+  if (bike) {
+    tail.scale.set(0.15, 0.15, 0.092);
+    tail.position.set(0, 0.595, 1.048);
+  } else {
+    tail.scale.set(cycle ? 0.085 : 0.21, 0.079, 0.062);
+    tail.position.set(0, cycle ? 0.8 : 0.705, cycle ? 0.28 : auto ? 1.18 : axle + 0.17);
+  }
   root.add(lamp, tail);
   return { root, wheels, tail };
 }
@@ -271,8 +284,7 @@ export function createRide(sc) {
   beam.target.position.set(0, 0, -8);
   vehicle.add(beam, beam.target);
   sc.add(vehicle);
-  let model,
-    phase = 0;
+  let model;
   function select(kind) {
     if (model) vehicle.remove(model.root);
     if (!garage.has(kind)) garage.set(kind, makeVehicle(kind));
@@ -294,8 +306,7 @@ export function createRide(sc) {
     beam.intensity = p.riding ? (p.vehicle === 'cycle' ? 0.8 : 3.5) : 0;
     rider.mesh.visible = visible;
     if (!visible) return;
-    phase += distance * (p.riding ? 1.75 : 2.8);
-    rider.pose(p, y, lean, phase, jumping);
+    rider.pose(p, y, lean, distance, jumping);
   }
   return { vehicle, dress: rider.dress, select, update };
 }

@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Rapeya · A night in Odisha</title>
+    <title>Rapeya · Village life in Odisha</title>
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -11,7 +11,7 @@
       <button id="menu" aria-label="Open village guide" title="Village guide (M)">
         <svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15" /></svg>
       </button>
-      <div><strong>Rapeya</strong><small>Subrat Ojha</small></div>
+      <div><strong>Rapeya</strong><small id="villageTime"></small></div>
     </header>
     <nav aria-label="Player tools">
       <button id="perspective" title="Switch camera (V)" aria-label="Switch camera">
@@ -41,22 +41,59 @@
     <div id="bub"></div>
     <dialog id="guide">
       <form method="dialog"><button class="close" aria-label="Close">×</button></form>
-      <small>ODISHA &nbsp; / &nbsp; AFTER DARK</small>
+      <small>Odisha · <span id="forecast"></span></small>
       <h1>Rapeya</h1>
       <div class="row">
         <button id="fly">Free flight (F)</button>
         <button id="returnHome">Return to my door</button><button id="walk">Walk here</button
-        ><button id="snd">Turn on night sounds</button>
+        ><button id="snd">Turn on village sounds</button>
       </div>
       <p id="hint">
         Click to look freely · Esc releases the mouse · Drag to look on touch · WASD to move · ← → to
         turn · F to fly or land · Space to rise in flight · Q to descend · Shift to run · Space to jump
         or brake · B to ride · V for camera · E to interact · M for guide.
       </p>
+      <div class="options">
+        <label>Village clock
+          <select id="jumpTime">
+            <option value="" disabled selected>Jump to…</option>
+            <option value="5">5 am · Dawn</option>
+            <option value="7">7 am · Shop opens</option>
+            <option value="9">9 am · School</option>
+            <option value="12">Noon · Lunch</option>
+            <option value="15">3 pm · Work</option>
+            <option value="17">5 pm · Cricket</option>
+            <option value="18.25">6:15 pm · Sunset</option>
+            <option value="19">7 pm · Tea</option>
+            <option value="21">9 pm · Dinner</option>
+            <option value="23">11 pm · Night</option>
+          </select>
+        </label>
+        <label>Weather
+          <select id="weather">
+            <option value="auto">Changing</option>
+            <option value="clear">Clear</option>
+            <option value="light">Light rain</option>
+            <option value="rain">Monsoon</option>
+            <option value="storm">Thunderstorm</option>
+            <option value="mist">Winter mist</option>
+            <option value="summer">Summer</option>
+            <option value="after">After rain</option>
+          </select>
+        </label>
+      </div>
+      <details id="roster">
+        <summary>Village routines</summary>
+        <p>One village hour takes 45 seconds. Residents leave at different times and change plans with the weather.</p>
+        <p id="residents"></p>
+      </details>
       <h2>Explore</h2>
       <div id="views">
         <button data-v="map">Village map</button><button data-v="wide">Panorama</button
         ><button data-v="home">Susama Niwas</button><button data-v="shop">Baba’s shop</button
+        ><button data-v="driveway">Home parking</button
+        ><button data-v="hall">Living room</button><button data-v="entry">Stair hall</button
+        ><button data-v="family">Family room</button><button data-v="school">School</button
         ><button data-v="temple">Shiv Mandir</button><button data-v="street">Main street</button
         ><button data-v="pond">Village pond</button><button data-v="fish">Fishing bank</button
         ><button data-v="grill">Food stall</button><button data-v="house">Mud house</button
@@ -67,7 +104,7 @@
       <p>
         Choose a view, then walk there. Drag to orbit, scroll to zoom or double-tap a spot to centre it.
       </p>
-      <h2>Your evening</h2>
+      <h2>Subrat Ojha · Your day</h2>
       <p id="inventory"></p>
       <div class="options">
         <label
@@ -86,17 +123,8 @@
           </select></label
         >
         <label
-          >Weather<select id="weather">
-            <option value="clear">Clear</option>
-            <option value="auto">Changing</option>
-            <option value="rain">Monsoon</option>
-            <option value="storm">Thunderstorm</option>
-            <option value="mist">Winter mist</option>
-          </select></label
-        >
-        <label
           >Celebration<select id="festival">
-            <option value="off">Ordinary night</option>
+            <option value="off">Ordinary day</option>
             <option value="diwali">Diwali</option>
             <option value="raja">Raja</option>
             <option value="durga">Durga Puja</option>
@@ -117,8 +145,8 @@
       <details>
         <summary>Things to do</summary>
         <p>
-          Satya works in the hall. Walk left for Deba’s family, right for your room. Talk to Baba at the
-          shop, buy seeds on the right and sell produce on the left. Plant rice across the road, bat at
+          Walk left for Satya and Deba’s family, right for your room. Talk to Baba at the
+          shop from 7 am to 9 pm, buy seeds on the right and sell produce on the left. Plant rice across the road, bat at
           the cricket pitch, fish on the bank, or feed the dog and cow. Walk up to villagers to meet
           them.
         </p>

@@ -3,7 +3,8 @@ import { sc, cam, patches, foliage, batch } from './rendering.js';
 import { createWater } from './water.js';
 import { addDetails } from './buildings.js';
 import { createNight } from './night.js';
-import { createRide } from './ride.js';
+import { createRide, makeVehicle } from './ride.js';
+import { createScorpio } from './scorpio.js';
 import { createHome } from './home.js';
 import { createActivities } from './activities.js';
 import soil from './assets/brown_mud_leaves_01.jpg';
@@ -16,6 +17,11 @@ import { roads, addRoads } from './roads.js';
 import { createCommunity } from './social.js';
 import { createCrowd } from './crowd.js';
 import { gesture } from './gestures.js';
+import { human, updateFaces } from './human.js';
+import { sim, tick, displayDay } from './clock.js';
+import { createShop } from './shop.js';
+import { shifts } from './shifts.js';
+import { createAtmosphere } from './atmosphere.js';
 const PP = [
   [38.9, 25.7],
   [33.7, 30.9],
@@ -59,6 +65,7 @@ const BL = [
 const flick = [],
   lil = [],
   clear = (x, z, m) =>
+    !(x > 3.8 - m && x < 6.4 + m && z > -3.4 - m && z < 6.5 + m) &&
     !(x > -25 && x < -15 && z > -1 && z < 7) &&
     !(x > 3 && x < 22 && z > -24 && z < -3) &&
     BL.every((b) => Math.abs(x - b[0]) > b[2] / 2 + m || Math.abs(z - b[1]) > b[3] / 2 + m);
@@ -536,7 +543,8 @@ const wood = M(0x5a3d20),
   tile = M(0x3a2a1c);
 bx(7.6, 0.3, 4.8, M(0x3a3028), 0, 0.15, 0);
 bx(7, 3.2, 0.25, mud, 0, 1.9, -2.1);
-bx(0.25, 3.2, 4.2, mud, -3.5, 1.9, 0);
+bx(0.25, 3.2, 3, mud, -3.5, 1.9, -0.6);
+bx(0.25, 0.95, 1.2, mud, -3.5, 3.025, 1.5);
 bx(0.25, 3.2, 4.2, mud, 3.5, 1.9, 0);
 bx(7.2, 0.6, 0.25, wood, 0, 3.2, 2.1);
 [-3.45, 3.45].forEach((x) => bx(0.25, 3.2, 0.25, wood, x, 1.9, 2.1));
@@ -724,7 +732,7 @@ bx(3.8, 0.1, 0.5, wood, -1.6, 0.48, 3.4);
 [-3.3, 0.1].forEach((x) => bx(0.1, 0.48, 0.4, wood, x, 0.24, 3.4));
 cy(0.25, 0.25, 0.4, wood, 1.7, 0.2, 3.55, sc, 10);
 
-// dog, bicycle, kerosene lantern
+// dog, kerosene lantern
 const dog = new T.Group();
 dog.position.set(-4.7, 0.18, 3.9);
 dog.rotation.y = 0.8;
@@ -737,18 +745,33 @@ sc.add(dog);
   bx(0.05, 0.12, 0.08, M(0x3a2c1c), 0.46, 0.12, 0.12, dog);
   mesh(new T.CylinderGeometry(0.03, 0.02, 0.3, 5), m, -0.5, 0.05, 0, dog).rotation.z = 1.2;
 }
-const bike = new T.Group();
-bike.position.set(-5.9, 0.45, 2.3);
-bike.rotation.y = 0.35;
-sc.add(bike);
-{
-  const bm = M(0x55524a, { metalness: 0.5, flatShading: false });
-  [-0.55, 0.55].forEach((x) => mesh(new T.TorusGeometry(0.42, 0.025, 6, 20), bm, x, 0, 0, bike));
-  bx(1, 0.04, 0.04, bm, 0, 0.3, 0, bike);
-  bx(0.04, 0.3, 0.04, bm, -0.25, 0.15, 0, bike);
-  bx(0.04, 0.34, 0.04, bm, 0.5, 0.25, 0, bike);
-  bx(0.04, 0.04, 0.4, bm, 0.5, 0.42, 0, bike);
-  bx(0.2, 0.04, 0.1, bm, -0.3, 0.32, 0, bike);
+// The shop plinth ends at x=3.8 and the house starts at x=6.4. The road is toward +Z.
+const driveway = new T.Group();
+driveway.name = 'Susama Niwas · driveway';
+driveway.position.x = 5.1;
+sc.add(driveway);
+bx(2.6, 0.06, 10, M(0x999589), 0, 0, 1.6, driveway);
+bx(0.035, 2.8, 5.62, M(0x16bfb9), 1.48, 2, -0.41, driveway);
+const gatePaint = M(0xe1ad32);
+for (const x of [-1.2, 0.8]) {
+  for (const y of [0.12, 1.72]) bx(0.06, 0.06, 1.05, gatePaint, x, y, 5.85, driveway);
+  for (let i = 0; i <= 8; i++)
+    bx(0.035, 1.6, 0.035, gatePaint, x, 0.92, 5.34 + i * 0.128, driveway);
+}
+const bike = makeVehicle('bike').root;
+bike.name = 'Royal Enfield · Susama Niwas parking';
+bike.position.set(-0.12, 0.03, 3.48);
+bike.rotation.y = 0.29;
+driveway.add(bike);
+const scorpio = createScorpio();
+scorpio.position.set(0, 0.03, -0.18);
+driveway.add(scorpio);
+const contact = new T.MeshBasicMaterial({ map: glowT, color: 0x000000, transparent: true, opacity: 0.92, depthWrite: false });
+for (const vehicle of [bike, scorpio]) {
+  const shadow = new T.Mesh(new T.PlaneGeometry(vehicle === bike ? 1.45 : 3, vehicle === bike ? 3.3 : 6), contact);
+  shadow.rotation.x = -Math.PI / 2;
+  shadow.position.y = 0.006;
+  vehicle.add(shadow);
 }
 cy(
   0.07,
@@ -770,133 +793,11 @@ glow(0xff9a3a, 1.1, -3.7, 0.2, 4.5);
 // people
 const P = [];
 function person(x, z, ry, o) {
-  const g = new T.Group();
-  g.position.set(x, 0, z);
-  g.rotation.y = ry;
-  sc.add(g);
-  const S = (c) => M(c, { flatShading: false, roughness: 0.8 }),
-    lm = S(o.lg),
-    tm = S(o.sh),
-    sk = S(o.sk),
-    hm = S(0x100a07),
-    dk = S(0x1a0e0a),
-    f = o.w,
-    hip = o.sit ? 0.55 : 0.92;
-  const ball = (r, m, X, Y, Z, p, a, b, c) => {
-    const q = mesh(
-      r < 0.09 ? new T.SphereGeometry(r, 8, 6) : new T.SphereGeometry(r, 14, 10),
-      m,
-      X,
-      Y,
-      Z,
-      p,
-    );
-    q.scale.set(a || 1, b || 1, c || 1);
-    return q;
-  };
-  const piv = (X, Y, Z, p) => {
-    const q = new T.Group();
-    q.position.set(X, Y, Z);
-    p.add(q);
-    return q;
-  };
-  const limb = (a, b, l, m, p) => {
-    cy(a, b, l, m, 0, -l / 2, 0, p, 12);
-    ball(a, m, 0, 0, 0, p);
-    ball(b, m, 0, -l, 0, p);
-  };
-  const lathe = (pts, m, Y) => {
-    const q = mesh(
-      new T.LatheGeometry(
-        pts.map((v) => new T.Vector2(v[0], v[1])),
-        16,
-      ),
-      m,
-      0,
-      Y,
-      0,
-      g,
-    );
-    q.scale.z = 0.68;
-    return q;
-  };
-  const legs = [-0.095, 0.095].map((X) => {
-    const t = piv(X, hip, 0, g),
-      m = f ? sk : lm;
-    limb(0.085, 0.065, 0.44, m, t);
-    const k = piv(0, -0.44, 0, t);
-    t.knee = k;
-    limb(0.065, 0.042, 0.43, m, k);
-    ball(0.06, dk, 0, -0.45, 0.05, k, 0.9, 0.55, 1.8);
-    if (o.sit) {
-      t.rotation.x = -1.57;
-      k.rotation.x = 1.57;
-    }
-    return t;
-  });
-  lathe(
-    [
-      [0, -0.03],
-      [0.16, 0],
-      [0.135, 0.17],
-      [f ? 0.17 : 0.19, 0.4],
-      [0.2, 0.5],
-      [0.15, 0.57],
-      [0.055, 0.61],
-      [0, 0.62],
-    ],
-    tm,
-    hip,
-  );
-  if (f) {
-    if (!o.sit)
-      lathe(
-        [
-          [0.25, 0],
-          [0.2, 0.4],
-          [0.165, 0.78],
-          [0.14, 0.95],
-        ],
-        lm,
-        0.08,
-      );
-    const pl = bx(0.11, 0.66, 0.04, lm, 0, hip + 0.33, 0.13, g);
-    pl.rotation.z = -0.55;
-  } else if (o.towel) {
-    bx(0.09, 0.5, 0.05, S(0xc0392b), -0.14, hip + 0.36, 0.12, g);
-  }
-  cy(0.05, 0.056, 0.12, sk, 0, hip + 0.65, 0, g, 10);
-  const head = piv(0, hip + 0.82, 0, g);
-  ball(0.125, sk, 0, 0, 0, head, 0.92, 1.12, 0.96);
-  const hr = mesh(new T.SphereGeometry(0.132, 16, 10, 0, 6.283, 0, 1.45), hm, 0, 0.018, -0.012, head);
-  hr.scale.set(0.95, 1.12, 1.02);
-  hr.rotation.x = -0.35;
-  [-1, 1].forEach((q) => {
-    ball(0.017, S(0xeeeae0), q * 0.043, 0.012, 0.11, head, 1.2, 0.7, 0.5);
-    ball(0.009, dk, q * 0.043, 0.012, 0.12, head);
-    bx(0.045, 0.009, 0.012, hm, q * 0.044, 0.043, 0.113, head);
-    ball(0.028, sk, q * 0.116, 0, 0, head, 0.5, 1, 0.8);
-  });
-  mesh(new T.ConeGeometry(0.022, 0.065, 8), sk, 0, -0.018, 0.125, head);
-  bx(0.05, 0.012, 0.01, S(0x7a2f2a), 0, -0.066, 0.108, head);
-  if (f) {
-    ball(0.075, hm, 0, -0.03, -0.13, head);
-    ball(0.008, S(0xc0201a), 0, 0.062, 0.114, head);
-  } else if (o.mus !== 0) bx(0.065, 0.016, 0.014, hm, 0, -0.047, 0.115, head);
-  const arms = [0.235, -0.235].map((X, i) => {
-    const a = piv(X, hip + 0.49, 0, g);
-    limb(0.058, 0.046, 0.14, tm, a);
-    limb(0.043, 0.038, 0.29, sk, a);
-    const e = piv(0, -0.29, 0, a);
-    limb(0.038, 0.026, 0.26, sk, e);
-    ball(0.038, sk, 0, -0.29, 0, e, 0.8, 1.2, 0.6);
-    e.rotation.x = o.sit || o.cook ? -0.9 : -0.15;
-    a.rotation.z = i ? -0.1 : 0.1;
-    return [a, e];
-  });
-  const arm = arms[0][0],
-    el = arms[0][1],
-    gl = cy(0.035, 0.03, 0.085, M(0xe6aa46, { emissive: 0x8a5a10 }), 0, -0.32, 0.04, el, 8);
+  const rig = human({ ...o, variant: P.length });
+  rig.g.position.set(x, 0, z);
+  rig.g.rotation.y = ry;
+  sc.add(rig.g);
+  const gl = cy(0.035, 0.03, 0.085, M(0xe6aa46, { emissive: 0x8a5a10 }), 0, -0.32, 0.04, rig.el, 8);
   const stm = [0, 1, 2].map(() => {
     const q = new T.Sprite(
       new T.SpriteMaterial({
@@ -916,32 +817,27 @@ function person(x, z, ry, o) {
     stm.forEach((q) => (q.visible = false));
   }
   const o2 = {
-    g,
-    head,
-    arm,
-    el,
-    other: arms[1][0],
-    otherElbow: arms[1][1],
-    legs,
+    ...rig,
     stm,
     ph: sr() * 6,
     cook: o.cook,
     act: o.act,
-    path: o.path,
-    d: 0,
+    cup: !o.act && !o.cook ? gl : null,
   };
   P.push(o2);
   return o2;
 }
 const px = [
-  [-2.7, 3.7, 0.5, 1, 0x7a4a2a, 0xc9b78a, 0x8a5a3a],
-  [-1.6, 3.7, 0.15, 1, 0x3f5a7a, 0x8a2f2a, 0x7b4e32],
-  [-0.5, 3.7, -0.3, 1, 0x5a3f6a, 0xd9d2bd, 0x936040],
+  [-2.7, 3.49, 0.5, 1, 0x7a4a2a, 0xc9b78a, 0x8a5a3a],
+  [-1.6, 3.49, 0.15, 1, 0x3f5a7a, 0x8a2f2a, 0x7b4e32],
+  [-0.5, 3.49, -0.3, 1, 0x5a3f6a, 0xd9d2bd, 0x936040],
   [1.7, 3.55, -0.5, 1, 0x2f6a55, 0xb8863a, 0x85563a],
   [3.2, 4.4, -0.8, 0, 0x7a2f2f, 0xa9b8c9, 0x8d5c3c],
 ];
-px.forEach((p) => person(p[0], p[1], p[2], { sit: p[3], lg: p[4], sh: p[5], sk: p[6] }));
-const keeper = person(0.6, 0.8, 0.1, { sit: 0, lg: 0x4a3a2a, sh: 0x8a2f2a, sk: 0x7b4e32 });
+px.forEach((p, i) =>
+  person(p[0], p[1], p[2], { sit: p[3], seat: i < 3 ? 0.53 : 0.4, lg: p[4], sh: p[5], sk: p[6] }),
+);
+const keeper = person(0.6, 0.8, 0.1, { act: 'keeper', lg: 0x4a3a2a, sh: 0x8a2f2a, sk: 0x7b4e32 });
 keeper.g.name = 'Sankarsan Ojha';
 
 // Pedestrians can leave their routines to interact; the pot carrier keeps her hands busy.
@@ -957,18 +853,17 @@ const pedestrians = [
 ].map(([x, z, sh], i) =>
   person(x, z, 0, {
     act: 'social',
+    child: i === 2 || i === 5,
     sh,
     lg: i % 2 ? 0x38475b : 0xe1c9a2,
     sk: i % 3 ? 0x8d5c3c : 0x754225,
     w: i % 3 === 1,
   }),
 );
+pedestrians[2].g.scale.setScalar(0.81);
+pedestrians[5].g.scale.setScalar(0.77);
 const pot = person(19, 11.9, 0, {
   act: 'pot',
-  path: [
-    [19, 11.9],
-    [34, 11.9],
-  ],
   lg: 0xd07a1a,
   sh: 0x8a2f4a,
   sk: 0x85563a,
@@ -979,11 +874,11 @@ const pot = person(19, 11.9, 0, {
     new T.SphereGeometry(0.16, 14, 10),
     M(0xb8862f, { metalness: 0.6, roughness: 0.35, flatShading: false }),
     0,
-    2.0,
+    0.276,
     0,
-    pot.g,
+    pot.head,
   );
-  cy(0.07, 0.09, 0.09, b.material, 0, 2.17, 0, pot.g, 12);
+  cy(0.07, 0.09, 0.09, b.material, 0, 0.446, 0, pot.head, 12);
 }
 person(40.3, 29, Math.PI / 2, { act: 'pray', lg: 0xe8d27a, sh: 0x85563a, sk: 0x85563a, towel: 1 });
 const sw = person(44, 20, -0.6, { act: 'sweep', lg: 0x2f6a8a, sh: 0x8a3a6a, sk: 0x7b4e32, w: 1 });
@@ -1071,8 +966,8 @@ sparks.position.set(GX, 0, GZ);
 }
 [
   [GX, GZ + 1.4, Math.PI, 2, 0x2a2a4a, 0xd9d2bd, 0x85563a],
-  [GX + 1.3, GZ, -Math.PI / 2, 1, 0x7a2f2f, 0x4a6a3a, 0x7b4e32],
-  [GX - 1.3, GZ, Math.PI / 2, 1, 0x3f5a7a, 0xc9b78a, 0x936040],
+  [GX + 1.48, GZ, -Math.PI / 2, 1, 0x7a2f2f, 0x4a6a3a, 0x7b4e32],
+  [GX - 1.48, GZ, Math.PI / 2, 1, 0x3f5a7a, 0xc9b78a, 0x936040],
   [GX - 0.3, GZ - 1.5, 0, 1, 0x5a3f6a, 0xa9b8c9, 0x8d5c3c],
 ].forEach((p) => person(p[0], p[1], p[2], { sit: 0, cook: p[3], lg: p[4], sh: p[5], sk: p[6] }));
 // the family home: cream walls, lime-green stepped slabs, striped orange pillars, teal side block
@@ -1368,6 +1263,10 @@ TH(4.8, 0.1, 3.1, cream, 0, 3.07, 3.1);
 const obstacles = [
   ...BL,
   [0, 0, 7.6, 4.8],
+  [driveway.position.x, scorpio.position.z, 1.94, 4.6],
+  [driveway.position.x + bike.position.x, bike.position.z, 0.86, 2.14],
+  [3.9, 5.85, 0.06, 1.05],
+  [5.9, 5.85, 0.06, 1.05],
   [0, 3.8, 7, 1.3],
   [18.7, 0.8, 2.2, 2.8],
   [8.25, 5.7, 4.5, 1.6],
@@ -1416,9 +1315,18 @@ BL.forEach((b, i) => {
     });
     B(w * 0.3, 1, d * 0.3, W, -w * 0.3, h + 0.7, -f * d * 0.25);
   }
-  const lit = new T.MeshBasicMaterial({ color: i % 3 ? 0xffb347 : 0x22180f });
-  if (i % 3) flick.push(lit);
-  [-0.3, 0.3].forEach((q) => B(0.9, 0.9, 0.05, lit, q * w, h * 0.55, f * (d / 2 + 0.03)));
+  if (i === 2) {
+    const sign = new T.Mesh(new T.PlaneGeometry(5.4, 0.64),
+      new T.MeshBasicMaterial({ map: txt('RAPEYA PRIMARY SCHOOL', '#174c44', '#f5f1cd', 768, 90, 49) }));
+    sign.position.set(0, 3.2, -d / 2 - 0.09);
+    sign.rotation.y = Math.PI;
+    g.add(sign);
+  }
+  for (const q of [-0.3, 0.3]) {
+    const pane = new T.MeshBasicMaterial({ color: 0x22180f });
+    flick.push(pane);
+    B(0.9, 0.9, 0.05, pane, q * w, h * 0.55, f * (d / 2 + 0.03));
+  }
   B(1, 1.8, 0.06, M(0x2a1a10), 0, 0.9, f * (d / 2 + 0.03));
   if (ty === 3) {
     for (let k = 0; k < 6; k++)
@@ -1881,15 +1789,7 @@ const clothes = [0xd9483b, 0xf2efe2, 0x2f7fd9, 0xf0c22c].map((c, i) => {
   );
   return m;
 });
-// rusty bell, rider-less cycle
-mesh(
-  new T.SphereGeometry(0.07, 10, 6, 0, 6.283, 0, 1.57),
-  M(0x8a4a1a, { metalness: 0.7 }),
-  0.5,
-  0.45,
-  0.18,
-  bike,
-);
+person(-20,5.1,0,{act:'laundry', w:1, lg:0x862c37,sh:0xde9828,sk:0x936040});
 // fishing friends, and an old man resting under a tree
 const bobs = [
   [14, 0x3f5a7a],
@@ -1897,9 +1797,17 @@ const bobs = [
 ].map((a, i) => {
   const x = a[0];
   bx(0.6, 0.4, 0.6, F(0x66665e), x, 0.2, 12.6);
-  const angler = person(x, 12.6, 0, { act: 'social', lg: 0xd9d2bd, sh: a[1], sk: 0x8d5c3c, towel: !i });
+  const angler = person(x, 12.6, 0, {
+    act: 'social',
+    seat: 0.4,
+    lg: 0xd9d2bd,
+    sh: a[1],
+    sk: 0x8d5c3c,
+    towel: !i,
+  });
   angler.bank = { x, z: 12.6, face: { x, z: 16 } };
   angler.gear = new T.Group();
+  angler.grip = new T.Vector3(0,-.07,0);
   sc.add(angler.gear);
   pedestrians.push(angler);
   const tip = new T.Vector3(x + 0.2, 1.8, 15),
@@ -1928,7 +1836,15 @@ const bobs = [
   return b;
 });
 bx(0.8, 0.4, 0.8, F(0x66665e), -9, 0.2, -0.2);
-person(-9, -0.2, 0, { sit: 1, act: 'rest', lg: 0xd9d2bd, sh: 0xc9b78a, sk: 0x7b4e32, towel: 1 });
+person(-9, -0.2, 0, {
+  sit: 1,
+  seat: 0.4,
+  act: 'rest',
+  lg: 0xd9d2bd,
+  sh: 0xc9b78a,
+  sk: 0x7b4e32,
+  towel: 1,
+});
 // lily ripples and a jumping fish
 const ring = () => {
   const m = new T.Mesh(
@@ -1984,7 +1900,7 @@ function life(t, power) {
     m.color
       .setHex(0xffb347)
       .multiplyScalar(Math.sin(t * 0.23 + i * 2.1) > 0.8 ? 0.75 + 0.25 * Math.sin(t * 19 + i) : 1)
-      .lerp(windowGlass, 1 - power),
+      .lerp(windowGlass, sim.hour > 21 + i % 4 * 0.74 || sim.hour < 4.7 + i % 3 * 0.45 ? 1 : 1 - power),
   );
   const on2 = Math.sin(t * 1.7) + Math.sin(t * 4.3) > -1.35 || Math.sin(t * 40) > 0;
   tubeM.color.setHex(on2 ? 0xf4faff : 0x4a5258);
@@ -1998,7 +1914,7 @@ function life(t, power) {
     q.material.opacity = Math.sin(u * 3.14) * 0.35;
   });
   clothes.forEach((m, i) => {
-    m.rotation.x = 0.18 + Math.sin(t * 1.9 + i) * 0.22;
+    m.rotation.x = 0.18 + Math.sin(t * 1.9 + i) * 0.32 * sim.wind;
   });
   secH.rotation.z = -Math.floor(t) * 0.1047;
   minH.rotation.z = -t * 0.00175;
@@ -2085,7 +2001,7 @@ const fb = [...Array(45)].map(() => ({
 }));
 
 export const lanes = [RP, ...roads];
-addRoads({ sc, roads: lanes });
+const roadMaterial = addRoads({ sc, roads: lanes });
 const landscape = addLandscape({ sc, ctex, createWater, nearRoad, BL });
 addSettlements(sc, obstacles, nearRoad, landscape.containsWater);
 const blocks = new Map();
@@ -2104,8 +2020,12 @@ const waters = [water, ...landscape.waters];
 const street = (x, z) => !home.floor(x, z) && canWalk(x, z);
 const community = createCommunity(pedestrians, street);
 const updateCrowd = createCrowd(sc, roads, street);
+const staff = shifts(P, street, clothes);
+const shop = createShop({sc,keeper,home,bx,M,ctex});
+const atmosphere = createAtmosphere({sc,gr,roadMaterial,bx,M,ctex,cam,people:P.concat(updateCrowd.locals.map(a=>a.p))});
 addDetails({ sc, BL, HG, TG, HX, HZ, bx, cy, M, mesh, ctex });
 const night = createNight({
+  BL, RP, glowT,
   fill,
   moonL,
   moon,
@@ -2123,7 +2043,7 @@ const glows = [];
 export const pickable = [];
 {
   const moving = new Set([dogB, tail, ...hooves, flag, coals, ...clothes, ...bobs, ...home.moving]);
-  for (const p of P) if (p.path || p.act === 'social') p.g.traverse((o) => (o.castShadow = false));
+  for (const p of P) p.g.traverse((o) => (o.castShadow = false));
   fish.traverse((o) => (o.castShadow = false));
   batch(sc, moving);
   sc.traverseVisible((o) => {
@@ -2148,7 +2068,7 @@ export const pickable = [];
       pickable.push(o);
   });
 }
-export const activities = createActivities({ sc, bx, cy, M, mesh, keeper, community, cow });
+export const activities = createActivities({ sc, bx, cy, M, mesh, keeper, community, cow, sim, shop });
 const cyclist = createRide(sc);
 cyclist.select('cycle');
 cyclist.dress('green');
@@ -2210,64 +2130,30 @@ const slow = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.4 : 1;
 export function animate(ms, dt, player) {
   const t = (ms / 1000) * slow;
   const fl = 0.94 + 0.06 * Math.sin(t * 13) * Math.sin(t * 2.3);
-  const power = night(t, dt, player);
-  home.update(t, dt);
+  tick(dt);
+  sim.power = night(t, dt, player, sim);
+  const power = sim.power * (1 - sim.daylight);
+  shop.update(t,dt,sim);
+  sim.jumped = false;
+  home.update(t,dt,sim);
   traffic(dt, player);
-  community.update(dt * slow, 0, cam.position);
-  updateCrowd(dt * slow, 0, cam.position, t);
+  community.update(dt, sim, cam.position);
+  updateCrowd(dt, sim, cam.position, t);
+  staff.update(dt,sim,cam.position,t);
   for (const a of community.locals) {
-    a.p.g.visible = cam.position.y < 120;
-    if (a.p.g.visible) gesture(a, t, dt);
+    a.p.g.visible = cam.position.y < 120 && a.action !== 'sleep';
+    if (a.p.g.visible) gesture(a,t,dt);
     else if (a.p.gear) a.p.gear.visible = false;
   }
-  bulbL.intensity = 2 * fl * power;
-  bg.material.opacity = fl * power;
+  updateFaces(t,cam);
+  atmosphere(t,dt,sim);
+  displayDay(t,community.locals,updateCrowd.locals,keeper,staff.locals,home.family.members);
+  bulbL.intensity = sim.shopOpen ? 2 * fl * power : 0;
+  bg.material.opacity = bulbL.intensity * 0.5;
   for (const sprite of glows) sprite.material.opacity = power;
-  P.forEach((p) => {
-    if (p.act === 'social' || p.act === 'family') return;
-    const ph = (t * 0.22 + p.ph) % 1,
-      lift = ph < 0.22 ? Math.sin((ph / 0.22) * Math.PI) : 0;
-    if (!p.act)
-      p.arm.rotation.x = p.cook
-        ? -1.15 + Math.sin(t * (p.cook === 2 ? 9 : 1.2) + p.ph) * (p.cook === 2 ? 0.35 : 0.15)
-        : -0.25 - lift * 1.9;
-    p.head.rotation.y = Math.sin(t * 0.7 + p.ph) * 0.35;
-    p.g.rotation.z = Math.sin(t * 1.2 + p.ph) * 0.01;
-  });
-  P.forEach((p) => {
-    if (p.act === 'social' || p.act === 'family') return;
-    const w = Math.sin(t * 4.5 + p.ph);
-    if (p.path) {
-      const [a, b] = p.path,
-        L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-      p.d += dt * slow * 0.9;
-      const q = p.d % (2 * L),
-        back = q > L,
-        u = (back ? 2 * L - q : q) / L;
-      p.g.position.set(a[0] + (b[0] - a[0]) * u, Math.abs(w) * 0.025, a[1] + (b[1] - a[1]) * u);
-      p.g.rotation.y = Math.atan2(b[0] - a[0], b[1] - a[1]) + (back ? Math.PI : 0);
-      p.legs[0].rotation.x = w * 0.45;
-      p.legs[1].rotation.x = -w * 0.45;
-      p.other.rotation.x = w * 0.35;
-      if (p.act === 'pot') {
-        p.arm.rotation.x = -2.7;
-        p.el.rotation.x = -0.6;
-      } else p.arm.rotation.x = -w * 0.35;
-    } else if (p.act === 'pray') {
-      p.arm.rotation.x = -1.2 + Math.sin(t * 1.6) * 0.25;
-      p.other.rotation.x = -1.2;
-      p.arm.rotation.z = Math.cos(t * 1.6) * 0.25;
-    } else if (p.act === 'rest') {
-      p.arm.rotation.x = -0.5;
-      p.other.rotation.x = -0.5;
-    } else if (p.act) {
-      p.arm.rotation.x = -0.7 + Math.sin(t * (p.act === 'sweep' ? 3 : 1)) * 0.3;
-      p.other.rotation.x = -0.6;
-    }
-  });
   palms.forEach((p) => {
-    p.crown.rotation.z = Math.sin(t * 0.8 + p.p) * 0.04;
-    p.crown.rotation.x = Math.cos(t * 0.6 + p.p) * 0.03;
+    p.crown.rotation.z = Math.sin(t * 0.8 + p.p) * 0.07 * sim.wind;
+    p.crown.rotation.x = Math.cos(t * 0.6 + p.p) * 0.05 * sim.wind;
   });
   graze(t, dt, player);
   tail.rotation.z = Math.sin(t * 2) * 0.4;
@@ -2281,7 +2167,7 @@ export function animate(ms, dt, player) {
     );
   });
   fp.needsUpdate = true;
-  ff.material.opacity = 0.55 + 0.35 * Math.sin(t * 1.3);
+  ff.material.opacity = (1 - sim.daylight) * (0.55 + 0.35 * Math.sin(t * 1.3));
   mo.material.opacity = power;
   const mp = mo.geometry.attributes.position;
   for (let i = 0; i < 7; i++) {
@@ -2291,9 +2177,9 @@ export function animate(ms, dt, player) {
   }
   mp.needsUpdate = true;
   stars.rotation.y = t * 0.002;
-  grassU.value = t;
-  windU.value = t;
-  flag.rotation.y = Math.sin(t * 3) * 0.3;
+  grassU.value += dt * (0.5 + sim.wind);
+  windU.value = grassU.value;
+  flag.rotation.y = Math.sin(t * 3) * 0.42 * sim.wind;
   coalL.intensity = 1.7 + 0.5 * Math.sin(t * 11) * Math.sin(t * 5.3);
   coals.material.emissiveIntensity = 1.5 + 0.4 * Math.sin(t * 8);
   coalG.material.opacity = 0.8 + 0.2 * Math.sin(t * 9);
@@ -2326,15 +2212,17 @@ export function animate(ms, dt, player) {
     m.material.opacity = (1 - q) * 0.35;
   });
   mist.forEach((s) => {
+    s.material.opacity = sim.weather === 'mist' ? 0.45 : 0.16 * (1 - sim.daylight);
     s.position.x = s.userData.x + Math.sin(t * 0.1 + s.userData.p) * 2.5;
   });
   bats.forEach((b, i) => {
+    b.visible = sim.daylight < 0.4 && !sim.rain;
     b.position.set(-60 + ((t * 4 + i * 35) % 160), 30 + Math.sin(t * 0.8 + i) * 6 + i * 3, -60);
     b.scale.x = 3 * (0.4 + 0.6 * Math.abs(Math.sin(t * 10 + i)));
   });
   {
     const ph = t % 11;
-    shoot.material.opacity = ph < 1 ? 1 - ph : 0;
+    shoot.material.opacity = ph < 1 && !sim.rain ? (1 - ph) * (1 - sim.daylight) : 0;
     shoot.position.set(20 - ph * 60, 70 - ph * 25, -120);
   }
   dogB.scale.y = 0.7 + Math.sin(t * 1.6) * 0.03;
@@ -2372,6 +2260,7 @@ export function animate(ms, dt, player) {
   }
   if (
     tp < 3.3 &&
+    (speaker || (sim.shopOpen && P[(ti * 2 + 1) % 5].g.visible)) &&
     cam.position.y < 15 &&
     !home.inside(cam.position.x, cam.position.z) &&
     cam.position.z > 3 &&

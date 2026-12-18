@@ -248,4 +248,5 @@ export function addRoads({ sc, roads }) {
   const lanes = new T.Mesh(g, new T.MeshStandardMaterial({ map: dust(), roughness: 1, alphaTest: 0.5 }));
   lanes.receiveShadow = true;
   sc.add(lanes);
+  return lanes.material;
 }
