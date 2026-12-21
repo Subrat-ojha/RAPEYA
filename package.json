@@ -8,6 +8,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "animajs": "https://github.com/maxliebscher/animaJS/archive/refs/tags/v0.6.0.tar.gz",
+    "fireyjs": "https://maxliebscher.github.io/FireyJS/fireyjs-0.2.0.tgz",
     "three": "0.187.0",
     "weedsjs": "file:vendor/weedsjs"
   },

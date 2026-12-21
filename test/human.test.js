@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { Vector3 } from 'three';
-import { human, sit, stride } from '../src/human.js';
+import { Scene, Vector3 } from 'three';
+import { human, sit, stride, updateFaces } from '../src/human.js';
 import { createFamily } from '../src/family.js';
 import { beds, homeX } from '../src/housePlan.js';
 
@@ -48,6 +48,24 @@ test('family members change rooms, share tea, and sleep at night', () => {
     assert.ok(Math.abs(x - homeX - bed.x) < bed.width / 2);
     assert.equal(z, bed.z);
   }
+});
+
+test('distant villagers keep their outfit and recover full detail on approach', () => {
+  const actor = human({ sh: 0x2984e2, lg: 0x243149, sk: 0x995633 });
+  new Scene().add(actor.g);
+  const body = actor.g.children.find(o => o.isSkinnedMesh);
+  const near = body.geometry;
+  updateFaces(0, new Vector3(20, 1, 0));
+  const far = body.geometry;
+  assert.ok(far.index.count < near.index.count / 2);
+  actor.dress(0xff0000);
+  updateFaces(1, new Vector3(2, 1, 0));
+  assert.equal(body.geometry, near);
+  for (const geo of [near, far]) {
+    const colors = geo.attributes.color;
+    assert.ok(colors.array.some((v, i) => i % 3 === 0 && v === 1 && colors.array[i+1] === 0 && colors.array[i+2] === 0));
+  }
+  actor.g.removeFromParent();
 });
 
 const foot = (leg) => leg.knee.foot.getWorldPosition(new Vector3());

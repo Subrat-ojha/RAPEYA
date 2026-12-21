@@ -13,6 +13,13 @@ function anatomyMesh(data) {
 }
 const face = anatomyMesh(anatomy.head),
   hand = anatomyMesh(anatomy.hand);
+const rightHand = hand.clone().scale(-1, 1, 1);
+const triangles = rightHand.index.array;
+for (let i = 0; i < triangles.length; i += 3) {
+  const first = triangles[i];
+  triangles[i] = triangles[i + 1];
+  triangles[i + 1] = first;
+}
 const ball = new T.SphereGeometry(1, 10, 7);
 const shared = new WeakMap();
 const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
@@ -29,7 +36,10 @@ export function updateFaces(t, camera) {
       faces.delete(ref);
       continue;
     }
-    if (!f.g.visible || f.g.position.distanceToSquared(eye) > 18 * 18) continue;
+    if (!f.g.visible) continue;
+    const distanceSq = f.g.position.distanceToSquared(eye);
+    f.body.geometry = distanceSq > 12 ** 2 ? f.far : f.near;
+    if (distanceSq > 12 ** 2) continue;
     const phase = t + f.offset;
     const beat = phase % f.period;
     const blink = Math.min(1, Math.abs(beat - 0.08) / 0.085);
@@ -332,6 +342,8 @@ export function human(o) {
   const g = new T.Group(),
     bones = [],
     pieces = [],
+    close = [],
+    distant = [],
     fabric = [];
   const female = !!o.w,
     skin = new T.Color(o.sk).multiplyScalar(1.3),
@@ -363,7 +375,7 @@ export function human(o) {
     jaw = joint(head, 0, 0, 0),
     corners = joint(head, 0, 0, 0);
   let count = 0;
-  function add(bone, shape, tint, x = 0, y = 0, z = 0, w = 1, h = 1, d = 1, tilt = 0) {
+  function add(bone, shape, tint, x = 0, y = 0, z = 0, w = 1, h = 1, d = 1, tilt = 0, target = pieces) {
     if (cached) return;
     const geo = shape.clone();
     geo.deleteAttribute('uv');
@@ -455,8 +467,11 @@ export function human(o) {
     geo.setAttribute('color', new T.BufferAttribute(rgb, 3));
     geo.setAttribute('skinIndex', new T.BufferAttribute(indices, 4));
     geo.setAttribute('skinWeight', new T.BufferAttribute(weights, 4));
-    pieces.push(geo);
-    count += n;
+    // Keep clothing first in both meshes so wardrobe changes use the same vertex ranges.
+    if (shape === face || shape === hand || shape === rightHand || bone === eyes || bone === brows ||
+        (bone === head && shape === ball && w < .02)) target = close;
+    target.push(geo);
+    if (target === pieces) count += n;
   }
   const oval = (bone, color, ...args) => add(bone, ball, color, ...args);
   oval(hips, cloth, 0, 0, 0, 0.182, 0.101, 0.132);
@@ -477,6 +492,7 @@ export function human(o) {
     if (o.towel || wrapped) add(torso, gamcha, variant % 2 ? 0xa72528 : 0x94221b);
   }
   add(head, face, skin);
+  oval(head, skin, 0, -.014, .006, .081, .119, .097, 0, distant);
   add(head, styles[female ? 3 : elder ? 2 : variant % 2], hair);
   if (!female && !elder && variant % 3 === 1)
     oval(head, hair, -0.018, 0.089, 0.057, 0.078, 0.041, 0.061, 0.27);
@@ -555,17 +571,8 @@ export function human(o) {
     oval(arm, skin, 0, -0.211, 0, 0.051, 0.12, 0.054);
     add(elbow, forearm, skin);
     oval(elbow, skin, 0, 0, 0, 0.043, 0.045, 0.045);
-    if (s === 1) add(wrist, hand, skin);
-    else if (!cached) {
-      const right = hand.clone().scale(-1, 1, 1),
-        ix = right.index.array;
-      for (let i = 0; i < ix.length; i += 3) {
-        const j = ix[i];
-        ix[i] = ix[i + 1];
-        ix[i + 1] = j;
-      }
-      add(wrist, right, skin);
-    }
+    oval(wrist, skin, 0, -.077, .008, .037, .093, .049, 0, distant);
+    add(wrist, s === 1 ? hand : rightHand, skin);
     if (female) oval(elbow, trim, 0, -0.227, 0, 0.038, 0.011, 0.04);
   }
   if (female && !o.sit) {
@@ -573,9 +580,12 @@ export function human(o) {
     add(hips, border, trim);
   }
   if (wrapped) add(hips, lungi, cloth);
-  const geometry = cached || mergeGeometries(pieces);
-  shared.set(o, geometry);
-  const body = new T.SkinnedMesh(geometry, material);
+  const { near, far } = cached || {
+    near: mergeGeometries(pieces.concat(close)),
+    far: mergeGeometries(pieces.concat(distant)),
+  };
+  if (!cached) shared.set(o, { near, far });
+  const body = new T.SkinnedMesh(near, material);
   // SkinnedMesh culls against its own bounds. Cover walking, seated and sleeping poses.
   body.boundingSphere = new T.Sphere(new T.Vector3(0, 0.9, 0), 1.44);
   g.add(body);
@@ -585,17 +595,19 @@ export function human(o) {
   head.scale.set((child ? 1.18 : (female ? 0.94 : 1) + (variant % 5) * 0.024) / build,
     child ? 1.14 : 0.968 + (variant % 3) * 0.032, (child ? 1.15 : 1) / build);
   const faceState = {
-    g, eyes, brows, jaw, corners, mood: 0, talking: false, sleeping: false,
+    g, body, near, far, eyes, brows, jaw, corners, mood: 0, talking: false, sleeping: false,
     offset: (++nextFace * 1.618) % 4, period: 3.1 + (variant % 9) * 0.27,
   };
   const ref = new WeakRef(faceState);
   g.addEventListener('added', () => faces.add(ref));
   g.addEventListener('removed', () => faces.delete(ref));
   function dress(color) {
-    const c = new T.Color(color),
-      attr = geometry.attributes.color;
-    for (const [start, end] of fabric) for (let i = start; i < end; i++) c.toArray(attr.array, i * 3);
-    attr.needsUpdate = true;
+    const c = new T.Color(color);
+    for (const geometry of [near, far]) {
+      const attr = geometry.attributes.color;
+      for (const [start, end] of fabric) for (let i = start; i < end; i++) c.toArray(attr.array, i * 3);
+      attr.needsUpdate = true;
+    }
   }
   const p = {
     g,

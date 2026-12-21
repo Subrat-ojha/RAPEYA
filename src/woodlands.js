@@ -2,11 +2,13 @@ import * as T from 'three/webgpu';
 import { attribute, positionLocal, sin, uniform, vec3 } from 'three/tsl';
 import { createBiome, createWildPlant, random } from 'weedsjs';
 import { models } from './rendering.js';
+import { loading } from './loading.js';
 import { detail as quality } from './quality.js';
 import groveUrl from './assets/grove.glb?url&inline';
 import { radha } from './geography.js';
 
 // TreeGen Studio 2.19.1, seed 183. Only the baked mesh LODs ship with the village.
+loading(2, 'Loading trees…');
 const { scene: specimens } = await models.loadAsync(groveUrl);
 
 const turn = 2 * Math.PI, golden = 2.399963;

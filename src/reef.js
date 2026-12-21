@@ -1,5 +1,5 @@
 import * as T from 'three/webgpu';
-import { attribute, cameraPosition, mix, normalWorld, positionGeometry, positionLocal, positionWorld, sin, smoothstep, uniform, vec3 } from 'three/tsl';
+import { attribute, cameraPosition, mix, normalWorld, positionLocal, positionWorld, sin, smoothstep, uniform, vec3 } from 'three/tsl';
 import { random } from 'weedsjs';
 import { bedAt, waterLevel } from './swim.js';
 import { detail } from './quality.js';
@@ -82,22 +82,6 @@ function specimen(kind, rand) {
       if (!j) indices.push(center,1+(i+1)%10,1+i);
     }
     join(1,11,10);
-  } else if (kind === 'fish') {
-    // Longitudinal rings form a striped flank, narrowing into a forked tail.
-    for (const [x,h,tint] of [[-.19,.017,0xf69c39],[-.11,.064,0xff9b28],[-.08,.08,0xffffdd],[-.052,.09,0x25384a],[.028,.094,0xffb037],[.06,.086,0xffffdd],[.08,.078,0x28374a],[.15,.06,0xffb338],[.2,.01,0xffda74]]) {
-      const start = bend.length;
-      for (let i=0; i<8; i++) point(x,h*C(i*PI/4),h*.51*S(i*PI/4),tint);
-      if (start) join(start-8,start,8);
-    }
-    for (const side of [-1,1]) {
-      indices.push(point(-.15,0,0,0xe96919),point(-.28,.092*side,0,0xffc12b),point(-.248,0,0,0xffdc89));
-      indices.push(point(-.08,.06*side,0,0x96461f),point(-.117,.132*side,0,0xff8e22),point(.05,.072*side,0,0xffda61));
-      const eye = point(.138,.018,.037*side,0x091525);
-      for (let i=0; i<7; i++) {
-        point(.138+.015*C(i*tau/7),.018+.015*S(i*tau/7),.036*side,0x081521);
-        indices.push(eye,eye+1+i,eye+1+(i+1)%7);
-      }
-    }
   } else {
     const rigid = kind === 'coral', flex = rigid ? 0 : .13;
     const [base,mid,tip] = rigid ? [0x40295f,0x9252dd,0xffdbff] : kind === 'red' ? [0x611c42,0xed3952,0xffb363] : [0x142c66,0x3274e3,0x65faff];
@@ -202,43 +186,18 @@ export function createReef(sc) {
     });
   }
 
-  const schools = [[18,19,3.6,2.1],[25,21,4.4,3.3],[27,28,3,2.2],[13,19,2.4,1.6]];
-  const fishMat = new T.MeshBasicNodeMaterial({ vertexColors:true, side:T.DoubleSide });
-  fishMat.colorNode = vec3(illumination);
-  const tail = smoothstep(.035,.28,positionGeometry.x.negate()).mul(sin(time.mul(12).add(positionLocal.x.mul(2)))).mul(.074);
-  const lateral = attribute('lateral','vec2').mul(tail);
-  fishMat.positionNode = positionLocal.add(vec3(lateral.x,0,lateral.y));
-  const fish = add(new T.InstancedMesh(specimen('fish',rand),fishMat,schools.length*9));
-  const axes = new T.InstancedBufferAttribute(new Float32Array(fish.count*2),2).setUsage(T.DynamicDrawUsage);
-  fish.geometry.setAttribute('lateral',axes);
   const bubbleMat = new T.MeshBasicNodeMaterial({ transparent:true,depthWrite:false });
   bubbleMat.colorNode = vec3(.63,.96,1).mul(light);
   bubbleMat.opacityNode = normalWorld.dot(view).abs().oneMinus().pow(2).mul(.79).add(.05);
   const bubbles = add(new T.InstancedMesh(new T.SphereGeometry(1,8,6),bubbleMat,72));
   const vents = [[17,18],[22,20],[24,26],[29,24],[14,21],[27,30]].map(([x,z]) => [x,z,bedAt(x,z)]);
-  for (const movers of [fish,bubbles]) {
-    movers.frustumCulled = false;
-    movers.instanceMatrix.setUsage(T.DynamicDrawUsage);
-  }
+  bubbles.frustumCulled = false;
+  bubbles.instanceMatrix.setUsage(T.DynamicDrawUsage);
   return function update(t,dt,sim,current = 1) {
     time.value = t;
     light.value = .14+.96*sim.daylight*(1-.32*sim.rain);
     flow.value = current;
     surface.position.y = waterLevel(sim.wet);
-    for (let i=0; i<fish.count; i++) {
-      const group = Math.floor(i/9), [cx,cz,w,h] = schools[group];
-      const a = t*(.26+group*.032)+group*2+(i%9)*.16+.08*S(i+t*1.5);
-      const x = cx+w*C(a)+.48*S(i*12), z = cz+h*S(a)+.52*C(i*8);
-      const angle = Math.atan2(h*C(a),-w*S(a));
-      const floor = bedAt(x,z);
-      pose.position.set(x,Math.max(floor + Math.min(.78,-floor*.55),-1.32-.42*group+.44*S(i*9+t)),z);
-      pose.rotation.set(0,-angle,.065*C(t+i));
-      pose.scale.setScalar(.69+.34*C(i*13));
-      pose.updateMatrix();
-      fish.setMatrixAt(i,pose.matrix);
-      axes.setXY(i,-S(angle),C(angle));
-    }
-    axes.needsUpdate = fish.instanceMatrix.needsUpdate = true;
     for (let i=0; i<bubbles.count; i++) {
       const [x,z,y] = vents[i%vents.length], f = (i*.618+t*(.12+.024*C(i)))%1;
       pose.position.set(x+.13*S(i+4*t)+current*f*.46,y+(surface.position.y-y)*f,z+.17*C(2*t+i));

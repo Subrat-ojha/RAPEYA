@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import { settings } from './fieldPanel.js';
+import { loading } from './loading.js';
 import { detail, selectDetail } from './quality.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
@@ -7,6 +8,7 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
 export const R = new T.WebGPURenderer({
   powerPreference: 'high-performance', forceWebGL: new URLSearchParams(location.search).has('gl'),
 });
+loading(1, 'Starting graphics…');
 await R.init();
 const textures = new KTX2Loader().detectSupport(R).setWorkerLimit(2);
 export const models = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).setKTX2Loader(textures);

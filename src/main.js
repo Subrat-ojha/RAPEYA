@@ -1,4 +1,5 @@
 import { R, cam, sc, adapt } from './rendering.js';
+import { loading, ready } from './loading.js';
 import { animate, pickable, canWalk, home, activities, lanes } from './village.js';
 import { createControls } from './camera.js';
 import { bank, breathSeconds, waterLevel } from './swim.js';
@@ -7,9 +8,14 @@ import { updateListener } from './audio.js';
 import { connectRooms } from './rooms.js';
 import { shiv, radha, gramadebati, basudeb, padmabati } from './geography.js';
 import weedsLicense from '../vendor/weedsjs/LICENSE?raw';
+import fireLicense from '../node_modules/fireyjs/LICENSE?raw';
+import animalLicense from '../node_modules/animajs/LICENSE?raw';
 
+loading(7, 'Preparing the first view…');
 const byId = (id) => document.getElementById(id);
 byId('weedsLicense').textContent = weedsLicense;
+byId('fireLicense').textContent = fireLicense;
+byId('animalLicense').textContent = animalLicense;
 const guide = byId('guide'),
   chat = byId('chat'),
   interact = byId('interact'),
@@ -226,13 +232,12 @@ function frame(ms) {
   requestAnimationFrame(frame);
 }
 
-const loading = byId('loading'), progress = loading.querySelector('span');
-try {
+{
   // Initialise hand-placed tree and masonry matrices before the first culling pass.
   sc.updateMatrixWorld(true);
   last = performance.now();
   updateScene(last);
-  progress.textContent = 'Preparing the scenery…';
+  loading(8, 'Compiling shaders…');
   // Also warm the interior materials when starting from a distant saved viewpoint.
   const detached = !home.interior.parent;
   if (detached) {
@@ -240,21 +245,18 @@ try {
     sc.add(home.interior);
   }
   await R.compileAsync(sc, cam, null, ({loaded, total}) => {
-    if (total) progress.textContent = `Preparing the scenery · ${Math.floor(100 * loaded / total)}%`;
+    if (total) loading(8, `Shaders · ${loaded} / ${total}`, loaded / total);
   });
   if (detached) {
     sc.remove(home.interior);
     home.interior.visible = false;
   }
-  progress.textContent = 'Drawing the first view…';
+  loading(9, 'Drawing the first view…');
   R.render(sc, cam);
   await R.backend.device?.queue.onSubmittedWorkDone();
   requestAnimationFrame(ms => {
-    loading.remove();
     last = ms;
     frame(ms);
+    ready();
   });
-} catch (error) {
-  progress.textContent = 'Could not draw the village. Reload to try again.';
-  console.error(error);
 }

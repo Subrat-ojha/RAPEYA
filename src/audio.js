@@ -381,7 +381,7 @@ export function updateSound(player, sim, power, nearRoad) {
     S.rain.gain.setTargetAtTime(rain * (inside ? 0.007 : 0.049), t, 0.12);
     S.roof.gain.setTargetAtTime(rain * (inside ? 0.16 : 0.08), t, 0.12);
     S.cooking = hour >= 6 && hour < 9 || hour >= 11 && hour < 13 || hour >= 18 && hour < 21;
-    S.grilling = hour >= 6 && hour < 21 && !(hour >= 14 && hour < 16);
+    S.grilling = sim.grilling;
     S.simmer.gain.setTargetAtTime(S.cooking ? .012 : 0, t, .35);
     S.grill.gain.setTargetAtTime(S.grilling ? .032 : 0, t, .35);
     conversations(t, sim);

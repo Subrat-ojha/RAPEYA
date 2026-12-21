@@ -3,6 +3,9 @@ import { settings, updateFieldClock } from './fieldPanel.js';
 export const sim = {
   hour: 7.25, day: 1, daylight: 1, weather: 'clear', rain: 0, wet: 0, wind: 1,
   shopOpen: true, festival: 'off', mist: 0,
+  get grilling() {
+    return this.hour >= 6 && this.hour < 21 && !(this.hour >= 14 && this.hour < 16);
+  },
 };
 
 const jump = document.querySelector('#jumpTime');

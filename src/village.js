@@ -1,5 +1,6 @@
 import * as T from 'three';
-import { sc, cam, batch, models } from './rendering.js';
+import { createFire } from 'fireyjs/fire';
+import { R, sc, cam, batch, models } from './rendering.js';
 import { createCelebrations } from './celebrations.js';
 import createWater from './pond.js';
 import { createPlanting } from './planting.js';
@@ -27,6 +28,10 @@ import { createAtmosphere } from './atmosphere.js';
 import { createCrowd } from './crowd.js';
 import { bank as PP, inPond, waterLevel } from './swim.js';
 import { createReef } from './reef.js';
+import { createFish } from './fish.js';
+import fishUrl from 'animajs/assets/animals-freshwater-far.glb?url&inline';
+import { beforeMeshes, loading } from './loading.js';
+await beforeMeshes(3, 'Building homes and roads…');
 const BL = [
   [30.9, 42.3, 11, 8, 3.6, 12167562, 9274740, 0],
   [-8.8, 52.2, 6, 11, 3.4, 9078416, 3880256, 1],
@@ -347,9 +352,15 @@ const glass = new T.MeshStandardMaterial({
   metalness: 0.2,
   depthWrite: false,
 });
+const jars = new T.InstancedMesh(new T.CylinderGeometry(.13, .13, .3, 14), glass, 12);
+jars.count = 0;
+jars.receiveShadow = true;
+jars.userData.pickable = true;
+sc.add(jars);
+const jarMatrix = new T.Matrix4();
 const jar = (x, y, z, c) => {
   cy(0.11, 0.11, 0.2, M(c, { flatShading: false }), x, y + 0.11, z, sc, 12);
-  cy(0.13, 0.13, 0.3, glass, x, y + 0.15, z, sc, 14).castShadow = false;
+  jars.setMatrixAt(jars.count++, jarMatrix.makeTranslation(x, y + .15, z));
   cy(0.09, 0.09, 0.05, cols[0], x, y + 0.32, z, sc, 12);
 };
 const packs = ['CHIPS', 'ATTA', 'TEA', 'SOAP', 'SALT', 'BISCUIT'].map(
@@ -638,34 +649,48 @@ bx(1.5, 0.45, 0.62, iron, GX, 0.6, GZ);
   [-0.65, 0.26],
   [0.65, 0.26],
 ].forEach((l) => cy(0.03, 0.03, 0.4, iron, GX + l[0], 0.2, GZ + l[1], sc, 5));
-const coals = mesh(
-  new T.BoxGeometry(1.3, 0.05, 0.5),
-  new T.MeshStandardMaterial({ color: 0x3a0a00, emissive: 0xff4a10, emissiveIntensity: 1.6 }),
-  GX,
-  0.84,
-  GZ,
-);
-coals.castShadow = false;
-for (let k = 0; k < 4; k++) bx(1.4, 0.012, 0.012, iron, GX, 0.9, GZ - 0.2 + k * 0.13);
-const ckG = new T.SphereGeometry(1, 8, 6),
-  ckM = [
-    M(0xb8702e, { roughness: 0.55, flatShading: false }),
-    M(0x7a4520, { roughness: 0.6, flatShading: false }),
-  ],
-  stk = M(0x8a6a3a);
-for (let k = 0; k < 8; k++) {
-  const sx = GX - 0.55 + k * 0.157;
-  cy(0.01, 0.01, 0.8, stk, sx, 0.95, GZ, sc, 4).rotation.x = Math.PI / 2;
-  for (let j = 0; j < 4; j++) {
-    const c = mesh(ckG, ckM[(k + j) % 3 ? 0 : 1], sx, 0.97, GZ - 0.24 + j * 0.16);
-    c.scale.set(0.07, 0.055, 0.07 + sr() * 0.02);
-    c.castShadow = false;
+const coals = new T.InstancedMesh(new T.IcosahedronGeometry(1),
+  M(0x26201e, { emissive: 0xef3608 }), 40);
+{
+  const lump = new T.Object3D();
+  for (let i = 0; i < coals.count; i++) {
+    lump.position.set((i % 10 - 4.5) * .13, 0, (Math.floor(i / 10) - 1.5) * .125);
+    lump.rotation.set(i, i * 2.4, 0);
+    lump.scale.set(.085, .045 + .018 * Math.sin(i * 3.7), .083);
+    lump.updateMatrix();
+    coals.setMatrixAt(i, lump.matrix);
   }
+}
+coals.position.set(GX, .84, GZ);
+sc.add(coals);
+const spit = new T.Group();
+spit.name = 'Roast chicken';
+spit.position.set(GX, 1.31, GZ);
+sc.add(spit);
+for (const side of [-1, 1]) cy(.021, .027, .55, iron, GX + side * .7, 1.09, GZ);
+cy(.016, .016, 1.72, iron, 0, 0, 0, spit).rotation.z = Math.PI / 2;
+const skin = M(0xd87924, { flatShading: false, roughness: .42 }),
+  browned = M(0x9e4315, { flatShading: false, roughness: .42 }),
+  bone = M(0xffdfa0, { flatShading: false, roughness: .42 }),
+  round = new T.SphereGeometry(1, 16, 10);
+function roastPart(mat, x, y, z, w, h, d, angle = 0) {
+  const part = mesh(round, mat, x, y, z, spit);
+  part.scale.set(w, h, d);
+  part.rotation.z = angle;
+  part.castShadow = false;
+}
+roastPart(skin, -.04, 0, 0, .33, .2, .205);
+for (const side of [-1, 1]) {
+  roastPart(browned, -.15, -.02, side * .17, .15, .072, .061, -.36);
+  roastPart(skin, -.19, .01, side * .18, .092, .069, .063, -.52);
+  roastPart(browned, .145, .02, side * .15, .146, .114, .104, .3);
+  roastPart(skin, .27, .09, side * .14, .14, .078, .074, .46);
+  roastPart(bone, .402, .155, side * .14, .058, .021, .021, .46);
+  for (const offset of [-.017, .017]) roastPart(bone, .45, .18, side * .14 + offset, .026, .029, .021);
 }
 const coalL = new T.PointLight(0xff6a20, 1.8, 10, 2);
 coalL.position.set(GX, 1.1, GZ);
 sc.add(coalL);
-const coalG = glow(0xff5a18, 2.4, GX, 0.95, GZ);
 const smT = ctex(64, 64, (g) => {
   const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
   r.addColorStop(0, 'rgba(190,190,200,.6)');
@@ -673,15 +698,6 @@ const smT = ctex(64, 64, (g) => {
   g.fillStyle = r;
   g.fillRect(0, 0, 64, 64);
 });
-const smoke = [...Array(10)].map(() => {
-  const s = new T.Sprite(
-    new T.SpriteMaterial({ map: smT, transparent: true, opacity: 0, depthWrite: false }),
-  );
-  sc.add(s);
-  return s;
-});
-const sparks = pts(24, 0xff9a3a, 0.12);
-sparks.position.set(GX, 0, GZ);
 {
   const tb = M(0x5a3d20),
     tx = GX - 2.4,
@@ -1481,13 +1497,6 @@ const lr = lil.slice(0, 12).map((a) => {
     return m;
   }),
   splash = ring();
-const fish = new T.Group();
-sc.add(fish);
-{
-  const m = M(0xc8d4e0, { metalness: 0.6, roughness: 0.3, emissive: 0x223044 });
-  mesh(new T.SphereGeometry(0.16, 12, 8), m, 0, 0, 0, fish).scale.set(2, 0.8, 0.6);
-  mesh(new T.ConeGeometry(0.14, 0.22, 4), m, -0.4, 0, 0, fish).rotation.z = -1.57;
-}
 // Tube light outside the shop
 const tubeM = new T.MeshBasicMaterial({ color: 0xf4faff });
 bx(1.8, 0.07, 0.07, tubeM, 0, 3.22, 2.36);
@@ -1529,15 +1538,6 @@ function life(t, power) {
     m.scale.setScalar(0.5 + u * 0.8);
     m.material.opacity = (1 - u) * 0.4;
   });
-  const n = Math.floor(t / 5),
-    u = (t % 5) / 1.1,
-    [fx, fz] = lil[(n * 7 + 3) % lil.length];
-  fish.visible = u < 1;
-  fish.position.set(fx + u * 1.4, Math.sin(u * 3.14) * 1.3, fz + 0.7);
-  fish.rotation.z = 1.1 - u * 2.2;
-  splash.position.set(fx + 1.4, 0.1, fz + 0.7);
-  splash.scale.setScalar(0.2 + Math.max(0, u - 1) * 1.2);
-  splash.material.opacity = u > 1 && u < 2.5 ? (2.5 - u) * 0.4 : 0;
 }
 // bats and a shooting star
 const batT = ctex(64, 32, (g) => {
@@ -1604,6 +1604,7 @@ export const lanes = [RP, ...roads];
 const roadMaterial = addRoads({ sc, roads: lanes });
 const landscape = addLandscape({ sc, ctex, createWater, nearRoad, BL });
 addSettlements(sc, obstacles, nearRoad, landscape.containsWater);
+loading(4, 'Loading the countryside…');
 await addCountryside(sc, PP, obstacles);
 const blocks = new Map();
 const cell = (x, z) => Math.floor(x / 8) + Math.floor(z / 8) * 128;
@@ -1663,9 +1664,8 @@ function lightNearby() {
 }
 export const pickable = [];
 {
-  const moving = new Set([dogB, tail, ...hooves, flag, coals, ...clothes, ...bobs, ...home.moving, ...shop.moving]);
+  const moving = new Set([dogB, tail, ...hooves, flag, ...clothes, ...bobs, ...home.moving, ...shop.moving]);
   for (const p of P) p.g.traverse((o) => (o.castShadow = false));
-  fish.traverse((o) => (o.castShadow = false));
   batch(sc, moving);
   sc.traverseVisible((o) => {
     if (
@@ -1677,8 +1677,36 @@ export const pickable = [];
       pickable.push(o);
   });
 }
+// Keep the flame volume out of static batches and reuse the village's pooled point light.
+loading(5, 'Lighting the food stall…');
+const fishModels = models.loadAsync(fishUrl);
+const grill = await createFire({
+  renderer: R, preset: 'brazier', quality: 'preview', light: false,
+  smoke: .32, sparks: .55, wind: [.16, 0],
+  ports: [
+    { position: [-.42, 0, .02], width: .49, depth: .4, height: .43 },
+    { position: [0, 0, -.03], width: .54, depth: .42, height: .56 },
+    { position: [.42, 0, 0], width: .48, depth: .4, height: .39 },
+  ],
+});
+grill.object.position.copy(coals.position);
+sc.add(grill.object);
+function updateGrill(t) {
+  spit.visible = sim.grilling;
+  if (spit.visible) spit.rotation.x = t * .72;
+  if (sim.grilling !== grill.state.lit) {
+    if (sim.grilling) grill.ignite(t);
+    else grill.extinguish(t);
+  }
+  grill.object.visible = grill.needsFrame && cam.position.distanceToSquared(coals.position) < 42 ** 2;
+  const heat = grill.object.visible ? grill.update(t).radiance * grill.state.power : Number(sim.grilling);
+  coalL.intensity = 1.8 * heat;
+  coals.material.emissiveIntensity = .6 * heat;
+}
+const updateFish = createFish(sc, await fishModels, splash);
 const celebrations = createCelebrations(sc,batch,community.locals);
 export const activities = createActivities({ sc, bx, cy, M, mesh, keeper, community, cow, sim, shop });
+await beforeMeshes(6, 'Planting fields and gardens…');
 const planting = createPlanting({
   scene: sc, camera: cam, ground: gr, nearRoad, canWalk: street, BL, trunks,
   trees: landscape.trees, fields: landscape.fields, parcels: landscape.parcels, obstacles,
@@ -1866,6 +1894,7 @@ function pondView(t, dt, player) {
     ripple.material.opacity = (.12 + Math.min(.22, player.speed * .14)) * (1-phase);
   }
   cam.layers.set(submerged ? 2 : 0);
+  updateFish(t, cam, submerged, surface);
   sc.background = submerged ? deepWater : skyBackground;
   if (!submerged) return;
   if (!reef) {
@@ -1932,29 +1961,8 @@ export function animate(ms, dt, player) {
   mp.needsUpdate = true;
   stars.rotation.y = t * 0.002;
   flag.rotation.y = Math.sin(t * 3) * 0.42 * sim.wind;
-  coalL.intensity = 1.7 + 0.5 * Math.sin(t * 11) * Math.sin(t * 5.3);
+  updateGrill(t);
   lightNearby();
-  coals.material.emissiveIntensity = 1.5 + 0.4 * Math.sin(t * 8);
-  coalG.material.opacity = 0.8 + 0.2 * Math.sin(t * 9);
-  smoke.forEach((s, i) => {
-    const q = (t * 0.18 + i / 10) % 1;
-    s.position.set(
-      GX + q * 0.9 + Math.sin(t * 0.5 + i) * 0.3 * q,
-      0.95 + q * 3.2,
-      GZ + Math.cos(i) * 0.2 * q,
-    );
-    s.scale.setScalar(0.5 + q * 2.2);
-    s.material.opacity = Math.sin(q * Math.PI) * 0.18;
-  });
-  {
-    const sp = sparks.geometry.attributes.position;
-    for (let i = 0; i < 24; i++) {
-      const q = (t * 0.4 + i * 0.137) % 1;
-      sp.setXYZ(i, Math.sin(i * 7 + t) * 0.35 * q, 0.9 + q * 1.8, Math.cos(i * 5) * 0.25 * q);
-    }
-    sp.needsUpdate = true;
-    sparks.material.opacity = 0.6 + 0.4 * Math.sin(t * 9);
-  }
   rip.forEach((m, i) => {
     const q = (t * 0.18 + i / 3) % 1;
     m.scale.setScalar(0.2 + q * 2.6);
@@ -1976,14 +1984,18 @@ export function animate(ms, dt, player) {
     shoot.position.set(20 - ph * 60, 70 - ph * 25, -120);
   }
   dogB.scale.y = 0.7 + Math.sin(t * 1.6) * 0.03;
-  teaDrinkers.forEach((p) =>
-    p.cup.visible && p.g.parent && p.stm.forEach((s, k) => {
+  for (const p of teaDrinkers) {
+    if (!p.cup.visible || !p.g.parent) continue;
+    const nearby = p.g.position.distanceToSquared(cam.position) < 12 ** 2;
+    p.stm.forEach((s, k) => {
+      s.visible = nearby;
+      if (!nearby) return;
       const q = (t * 0.5 + k / 3 + p.ph) % 1;
       s.position.set(Math.sin(q * 6 + k) * 0.03, 0.07 + q * 0.35, 0);
       s.material.opacity = (1 - q) * 0.35;
       s.scale.setScalar(0.08 + q * 0.2);
-    }),
-  );
+    });
+  }
   const ti = Math.floor(t / 4.6),
     tp = t % 4.6;
   let speaker,

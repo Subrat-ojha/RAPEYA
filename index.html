@@ -13,9 +13,58 @@
         <circle cx="40" cy="40" r="36" />
         <path d="M40 59Q41 35 27 23M40 51Q34 39 18 38Q21 51 40 51M40 45Q39 22 62 19Q62 39 40 45M24 59H56"/>
       </svg>
-      <strong>Rapeya</strong>
-      <span>Planting the village…</span>
+      <b>Rapeya</b>
+      <progress value="0" max="10" aria-label="Village loading progress"></progress>
+      <div><span>Loading village files…</span><strong>0%</strong></div>
+      <section hidden>
+        <p></p>
+        <button type="button">Retry</button>
+        <button type="button">Try WebGL</button>
+      </section>
     </div>
+    <script>
+      // Run before the module graph: a failed import cannot report its own failure.
+      (() => {
+        const screen = document.getElementById('loading');
+        const recovery = screen.querySelector('section');
+        const [retry, webgl] = recovery.querySelectorAll('button');
+        const url = new URL(location.href);
+        webgl.hidden = url.searchParams.has('gl');
+        retry.onclick = () => location.reload();
+        webgl.onclick = () => {
+          url.searchParams.set('gl', '1');
+          location.href = url.href;
+        };
+        let timer;
+        const events = new AbortController();
+        const options = { signal: events.signal, capture: true };
+        function stop() {
+          clearTimeout(timer);
+          events.abort();
+          observer.disconnect();
+        }
+        function show(message) {
+          recovery.querySelector('p').textContent = message;
+          recovery.hidden = false;
+        }
+        function failed(event) {
+          if (event.target !== window && event.target.tagName !== 'SCRIPT') return;
+          stop();
+          show(webgl.hidden ? 'Loading failed. Retry to start again.' : 'Loading failed. Retry or switch graphics mode.');
+        }
+        function watch() {
+          recovery.hidden = true;
+          clearTimeout(timer);
+          timer = setTimeout(() => show('No progress for 30 seconds. You can keep waiting or retry.'), 30000);
+        }
+        const observer = new MutationObserver(watch);
+        observer.observe(screen.querySelector('progress'), { attributes: true, attributeFilter: ['value'] });
+        window.addEventListener('error', failed, options);
+        window.addEventListener('unhandledrejection', failed, options);
+        screen.addEventListener('ready', stop, { once: true });
+        watch();
+      })();
+    </script>
     <header>
       <button id="menu" aria-label="Open village guide" title="Village guide (M)">
         <svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15" /></svg>
@@ -220,6 +269,8 @@
           <p>Slide fully left to follow weather and season.</p>
         </div>
         <details><summary>WeedsJS · MIT license</summary><p id="weedsLicense"></p></details>
+        <details><summary>FireyJS · MIT license</summary><p id="fireLicense"></p></details>
+        <details><summary>AnimaJS · freshwater fish · MIT license</summary><p id="animalLicense"></p></details>
         <details><summary>Scenery credits</summary>
           <p>Trees generated with <a href="https://github.com/SamG-Coder/ProcThreeTree">TreeGen Studio</a> by SamG-Coder and contributors.
           Rock and wire fence: <a href="https://github.com/kayquer/nature-countryside-low-poly-3d-models">Kayquer</a> (CC0).
