@@ -51,11 +51,18 @@ export function createCrowd(sc, roads, canWalk) {
     rigs.push(p);
   }
   const group = createCommunity(rigs, canWalk);
-  function updateCrowd(dt, sim, camera, t) {
+  function updateCrowd(dt, sim, camera, t, inView) {
     group.update(dt, sim, camera);
     for (const a of group.locals) {
-      a.p.g.visible = a.action !== 'sleep' && a.pos.distanceToSquared(camera) < 65 * 65;
-      if (a.p.g.visible) gesture(a, t, dt);
+      const distanceSq = a.pos.distanceToSquared(camera);
+      a.p.g.visible = a.action !== 'sleep' && distanceSq < 65 * 65;
+      // Keep routines running, but don't traverse distant skeletons every frame.
+      if (!a.p.g.visible || !inView(a.p)) {
+        a.p.g.removeFromParent();
+        continue;
+      }
+      if (!a.p.g.parent) sc.add(a.p.g);
+      gesture(a, t, dt, distanceSq);
     }
   }
   updateCrowd.locals = group.locals;

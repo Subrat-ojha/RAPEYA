@@ -24,8 +24,10 @@ export function shifts(people, street, clothes) {
         const next = clothes.findIndex(m => m.visible !== hang);
         return next < 0 ? home : line[next];
       }
+      if (p.act === 'pray' && (sim.hour >= 5 && sim.hour < 6 || sim.hour >= 18 && sim.hour < 19)) return work;
       if (h < 5.4 || h >= 21.4) return home;
-      if (tea) return sim.shopOpen && (h < 9.2 || h >= 17 || sim.rain) ? work : h >= 12 && h < 15 ? home : walk;
+      if (h >= 12 && h < 14 && !p.cook) return home;
+      if (tea) return sim.shopOpen && (h < 9.2 || h >= 17 || sim.rain) ? work : h >= 20 || h >= 12 && h < 15 ? home : walk;
       if (sim.rain && !p.cook) return home;
       if (p.cook) return h >= 14 && h < 16 ? home : work;
       return Math.floor(h + i) % 2 ? work : walk;
@@ -48,7 +50,7 @@ export function shifts(people, street, clothes) {
         }
       }
       if (!p.g.visible) continue;
-      gesture(a,t,dt);
+      gesture(a,t,dt,a.pos.distanceToSquared(cam));
       const stationed = a.stop === p.station && a.action !== 'walk';
       if (p.cup) p.cup.visible = stationed;
       if (stationed && p.sitting) sit(p,1,t+p.ph);

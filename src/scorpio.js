@@ -10,7 +10,7 @@ export function createScorpio() {
   const loader = new T.TextureLoader();
   function photo(url) {
     const map = loader.load(url);
-    map.encoding = T.sRGBEncoding;
+    map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;
     return new T.MeshStandardMaterial({
       map, roughness: 0.46, side: T.DoubleSide, emissiveMap: map, emissive: 0x393227,

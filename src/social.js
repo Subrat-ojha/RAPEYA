@@ -168,7 +168,7 @@ export function createCommunity(people, canWalk, random = Math.random) {
     if (a.intent && now >= a.intent.until) a.intent = null;
     if (sim) {
       const stop = a.stop;
-      const urgent = stop.action === 'sleep' || sim.rain > 0 || a.p.routine;
+      const urgent = stop.action === 'sleep' || sim.rain > 0 || a.p.routine || sim.hour >= 20;
       let place = stop.place, action = stop.action;
       a.goal = stop.goal;
       a.carry = stop.carry;
@@ -179,7 +179,8 @@ export function createCommunity(people, canWalk, random = Math.random) {
       } else if (!urgent && (a.intent || a.plan)) {
         place = a.intent || a.plan;
         action = place.action;
-        a.goal = action === 'eat' ? 'Tea stall' : action;
+        a.carry = null;
+        a.goal = place.goal || (action === 'eat' ? 'Tea stall' : action);
         if (distance(a.pos, place) < 0.45) a.intent = null;
       }
       if (distance(a.pos, place) > (action === 'fish' || a.p.routine ? 0.15 : 0.44))
@@ -356,7 +357,13 @@ export function createCommunity(people, canWalk, random = Math.random) {
       if (!sim) continue;
       a.routine ??= makeRoutine(a, canWalk);
       const stop = a.routine(sim);
-      if (stop !== a.stop) {
+      if (stop !== a.stop || a.plan !== a.lastPlan || sim.jumped) {
+        a.lastPlan = a.plan;
+        if (sim.jumped && stop.action === 'sleep') {
+          a.pos.x = stop.place.x;
+          a.pos.z = stop.place.z;
+          a.seated = 0;
+        }
         if (a.partner?.partner === a) begin(a.partner, 'idle', 0);
         a.stop = stop;
         a.intent = null;

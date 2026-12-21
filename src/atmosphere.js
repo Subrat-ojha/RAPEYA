@@ -11,7 +11,7 @@ export function createAtmosphere({sc, gr, roadMaterial, bx, M, ctex, people, cam
   const cement = M(0xffffff,{map:concrete}), silt=M(0x42382a), timber=M(0x49331e);
   const wire = new T.LineBasicMaterial({color:0x241e1b});
   let prev;
-  for(const x of [-33,-16,-4,6,19,34]) {
+  for(const x of [-33,-16,-4,9.6,24,34]) {
     const z=6.84;
     bx(0.14,6.6,0.14,cement,x,3.3,z);
     bx(0.12,0.09,1.4,timber,x,6.28,z);
@@ -24,21 +24,12 @@ export function createAtmosphere({sc, gr, roadMaterial, bx, M, ctex, people, cam
     }
     prev=x;
   }
-  const reeds = new T.InstancedMesh(new T.ConeGeometry(0.046,1,4),new T.MeshLambertMaterial({color:0x62702c}),800);
   const root = new T.Object3D();
-  let n=0;
-  for(const [start,end] of [[-24,-14],[-8,-4],[6.5,10.3],[13.7,17.6],[21,32]]) {
+  for(const [start,end] of [[-24,-14],[-8,-4],[9.4,15.1],[18.5,24],[27,32]]) {
     const centre=(start+end)/2;
     bx(end-start,0.05,0.36,silt,centre,0.02,6.98);
     for(const z of [6.76,7.2]) bx(end-start,0.14,0.09,cement,centre,0.06,z);
-    for(let i=0;i<160;i++) {
-      root.position.set(start+Math.random()*(end-start),0.12,6.52+Math.random()*0.19);
-      root.rotation.z=Math.random()-0.5;
-      root.scale.y=0.13+Math.random()*0.35;
-      root.updateMatrix(); reeds.setMatrixAt(n++,root.matrix);
-    }
   }
-  sc.add(reeds);
   const birds = new T.InstancedMesh(new T.ConeGeometry(0.08,0.48,3),new T.MeshBasicMaterial({color:0x29272a}),24);
   const leaves = new T.InstancedMesh(new T.PlaneGeometry(0.13,0.07),new T.MeshLambertMaterial({color:0x939635,side:T.DoubleSide}),50);
   const shade = ctex(64,64,g=>{
@@ -54,17 +45,34 @@ export function createAtmosphere({sc, gr, roadMaterial, bx, M, ctex, people, cam
     root.rotation.set(0,i*0.2,0); root.scale.set(0.53+Math.random(),1,0.15+Math.random()*0.36);
     root.updateMatrix(); puddles.setMatrixAt(i,root.matrix);
   }
-  sc.add(puddles);
+  const pools = new T.Group();
+  pools.name = 'Monsoon lowlands';
+  for (const [x,z,w,d] of [[13,14,6,2.28],[22,13,6.8,1.76],[28,13,4.72,1.88],[5.6,21,2.1,4.25],[21,31,5,3.55]]) {
+    const pool = new T.Mesh(puddles.geometry,puddles.material);
+    pool.position.set(x,.057,z);
+    pool.userData.width=w;
+    pool.userData.depth=d;
+    pools.add(pool);
+  }
+  sc.add(puddles,pools);
   return (t,dt,sim)=>{
     roadMaterial.roughness=1-sim.wet*0.68;
     roadMaterial.color.setScalar(1-sim.wet*0.48);
     gr.material.color.setScalar(1-sim.wet*0.26);
     puddles.visible=sim.wet>0.02;
     puddles.material.opacity=sim.wet*0.76;
+    pools.visible=sim.climate==='monsoon' && sim.wet>.31;
+    if(pools.visible) {
+      const amount=T.MathUtils.smoothstep(sim.wet,.31,1);
+      for(const pool of pools.children) {
+        pool.scale.set(pool.userData.width*amount,1,pool.userData.depth*amount);
+        pool.position.y=.055+.045*amount;
+      }
+    }
     let count=0;
     for(const p of people) {
       const v=p.g.position;
-      if(!p.g.visible || v.distanceToSquared(cam.position)>3600) continue;
+      if(!p.g.visible || !p.g.parent || v.distanceToSquared(cam.position)>3600) continue;
       root.matrix.makeTranslation(v.x,v.y+0.053,v.z);
       shadows.setMatrixAt(count++,root.matrix);
     }
@@ -78,7 +86,9 @@ export function createAtmosphere({sc, gr, roadMaterial, bx, M, ctex, people, cam
       birds.setMatrixAt(i*2+(side>0?1:0),root.matrix);
     }
     birds.instanceMatrix.needsUpdate=true;
-    for(let i=0;i<50;i++) {
+    leaves.count = sim.climate === 'autumn' ? 50 : sim.climate === 'monsoon' ? 18 : 8;
+    leaves.material.color.setHex(sim.climate === 'autumn' ? 0xc67a33 : 0x939635);
+    for(let i=0;i<leaves.count;i++) {
       const [x,z]=trees[i%5], u=(t*0.15+i*0.379)%1;
       root.position.set(x+Math.sin(i*27)+u*sim.wind*3,4.2*(1-u),z+Math.sin(t+i));
       root.rotation.set(t+i,i,t*2);root.updateMatrix();leaves.setMatrixAt(i,root.matrix);

@@ -48,8 +48,7 @@ export function makeRoutine(a, canWalk) {
     cricket = stop('Cricket', place(-6.5 + seat, 14 + id % 3 * 2, wicket, 0.63, -1.2), 'play'),
     study = stop('School', classroom, child ? 'study' : 'work', 'book'),
     homework = stop('Homework', a.home, 'study', 'book'),
-    fishing = stop('Fishing pond', p.bank, 'fish'),
-    festival = stop('Festival', a.meal, 'dance');
+    fishing = stop('Fishing pond', p.bank, 'fish');
   const walks = [
     stop('Village walk', place(-12 + seat, 9, null, 0.18, -0.8), 'watch'),
     stop('Village walk', place(6 + seat, 9, null, 0.83, 0.8), 'watch', child ? null : 'phone'),
@@ -64,29 +63,28 @@ export function makeRoutine(a, canWalk) {
   return (sim) => {
     const h = sim.hour - offset;
     const turn = (Math.floor(h * 2) + id + sim.day) & 1;
-    if (h < (farmer ? 4.9 : child ? 6 : 5.35) || h >= (child ? 21.8 : 22.8)) return sleep;
-    if (h >= 20.7) return dinner;
+    if (sim.hour >= 23 || h >= (child ? 21.8 : 22.8)) return sleep;
+    if (sim.hour >= 5 && sim.hour < 6 && !child && id % 3 === 1) return prayer;
+    if (h < (farmer ? 4.9 : child ? 6 : 5.35)) return sleep;
+    if (sim.hour >= 20) return dinner;
     if (sim.rain > 0.5) return rain;
     if (sim.weather === 'mist' && h < 8.75) return warm;
     if (sim.weather === 'summer' && h >= 13 && h < 15.5) return rest;
-    if (p.route && sim.festival && sim.festival !== 'off' && id % 3 !== 2) {
-      festival.action = sim.festival === 'durga' ? 'watch' : 'dance';
-      return festival;
-    }
+    if (sim.hour >= 18) return child ? homework : (id + sim.day) % 3 === 0 || a.personality === 'quiet' ? prayer : tea;
+    if ((child || teaching) && sim.hour >= 9 && sim.hour < 16)
+      return sim.hour >= 12 && sim.hour < 13 ? lunch : study;
+    if (child && sim.hour >= 16) return cricket;
+    if (sim.hour >= 12 && sim.hour < 13) return farmer && sim.hour < 12.5 ? work[turn] : lunch;
     if (h < 6.9) return farmer ? work[0] : walks[turn];
     if (p.bank && (h < 11.9 || (h >= 16 && h < 18.5))) return fishing;
     if (h < 7.7 && sim.shopOpen !== false) return shop;
-    if (h < 8.7 && !farmer) return child ? homework : errands;
-    if (h >= 12 && h < 13) return lunch;
-    if ((child || teaching) && h < 15.35) return study;
-    if (h < 16.8) {
-      if (child) return homework;
+    if (child) return homework;
+    if (h < 8.7 && !farmer) return errands;
+    if (sim.hour < 16) {
       if (teaching || p.bank) return turn ? tea : walks[0];
       if (sim.shopOpen === false && !farmer) return work[1];
       return work[turn];
     }
-    if (h < 18.5) return child || id % 4 === 0 ? cricket : walks[turn];
-    if (child) return homework;
-    return (id + sim.day) % 3 === 0 || a.personality === 'quiet' ? prayer : tea;
+    return id % 4 === 0 ? cricket : walks[turn];
   };
 }

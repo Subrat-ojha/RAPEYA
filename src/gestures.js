@@ -41,7 +41,16 @@ function carry(a, kind) {
   (kind === 'umbrella' ? p.g : p.el.wrist).add(p.item);
 }
 // Blend joint targets instead of snapping between poses when someone changes their mind.
-export function gesture(a, t, dt) {
+export function gesture(a, t, dt, distanceSq) {
+  // Keep pathfinding continuous and integrate the entire stride between poses.
+  a.poseTime = (a.poseTime || 0) + dt;
+  a.poseTravel = (a.poseTravel || 0) + a.travel;
+  const interval = distanceSq > 44**2 ? .2 : distanceSq > 24**2 ? .09 : 0;
+  if (a.poseTime < interval && a.poseAction === a.action) return;
+  a.poseAction = a.action;
+  dt = a.poseTime;
+  const travel = a.poseTravel;
+  a.poseTravel = a.poseTime = 0;
   const { p, action, speed, partner } = a;
   carry(a, a.umbrella ? 'umbrella' : a.carry);
   if (p.faceState) {
@@ -49,7 +58,7 @@ export function gesture(a, t, dt) {
     p.faceState.mood = action === 'fight' ? -1 : action === 'wave' || action === 'dance' ? 1 : 0;
   }
   const beat = Math.sin(t * 6.8);
-  const stride = walk(p, a.travel || 0, speed);
+  const stride = walk(p, travel, speed);
   const sway = Math.sin(t * 2 + p.ph),
     k = 1 - Math.exp(-dt * 12);
   const root = p.g,

@@ -32,25 +32,7 @@ export function createActivities({ sc, bx, cy, M, mesh, keeper, community, cow, 
     for (const [id, value] of bonds[a.id] || []) if (locals[id]) a.affinity.set(locals[id], value);
   }
   let revision = 0,
-    lastFestival,
     next = 0;
-  const beds = [-2, 1].map((x) => {
-    bx(2.6, 0.1, 3.4, M(0x503720), x, 0.04, 15, sc);
-    const grain = new T.InstancedMesh(
-      new T.ConeGeometry(0.08, 1, 4).translate(0, 0.5, 0),
-      new T.MeshLambertMaterial(),
-      80,
-    );
-    const mat = new T.Matrix4();
-    for (let i = 0; i < 80; i++)
-      grain.setMatrixAt(
-        i,
-        mat.makeTranslation(((i % 8) - 3.5) * 0.3, 0, (Math.floor(i / 8) - 4.5) * 0.31),
-      );
-    grain.position.set(x, 0.1, 15);
-    sc.add(grain);
-    return grain;
-  });
   const bat = M(0xffcb81);
   for (const x of [-6.64, -6.5, -6.36]) cy(0.03, 0.03, 0.8, bat, x, 0.4, 13, sc, 6);
   const ball = mesh(
@@ -89,20 +71,6 @@ export function createActivities({ sc, bx, cy, M, mesh, keeper, community, cow, 
     }
     if (t < next) return;
     next = t + 0.4;
-    beds.forEach((bed, i) => {
-      const progress = Math.min(1, (now - bag.plots[i]) / 45000);
-      bed.visible = !!bag.plots[i];
-      bed.scale.y = 0.13 + 0.65 * progress;
-      bed.material.color.setHex(progress === 1 ? 0xffca55 : 0x78ab31);
-    });
-    if (lastFestival !== community.celebration) {
-      lastFestival = community.celebration;
-      for (const a of locals)
-        a.plan =
-          lastFestival === 'off' || a.id % 3 === 2
-            ? null
-            : { x: -14 + a.id * 0.85, z: 10, action: lastFestival === 'durga' ? 'watch' : 'dance' };
-    }
     if (revision !== community.revision) {
       revision = community.revision;
       save(
@@ -114,9 +82,10 @@ export function createActivities({ sc, bx, cy, M, mesh, keeper, community, cow, 
   function action(p) {
     const { x, z } = p,
       now = Date.now();
-    if (z < 7 && z > 4.4 && Math.abs(x) < 3.6) {
-      if (!sim.shopOpen) return { label: 'Shop closed', run: () => 'Baba opens at 7 am and closes at 9 pm.' };
-      if (x > 1.25)
+    const haat = sim.festival === 'market' && Math.abs(x+13) < 4 && z > 13 && z < 17;
+    if (haat || (z < 7 && z > 4.4 && Math.abs(x) < 3.6)) {
+      if (!haat && !sim.shopOpen) return { label: 'Shop closed', run: () => 'Baba opens at 7 am and closes at 8 pm.' };
+      if (haat ? x >= -13 : x > 1.25)
         return {
           label: 'Buy seeds · ₹5',
           run() {
@@ -126,7 +95,7 @@ export function createActivities({ sc, bx, cy, M, mesh, keeper, community, cow, 
             return record('Bought two packets of seeds.');
           },
         };
-      if (x < -1.25)
+      if (haat || x < -1.25)
         return {
           label: 'Sell catch and rice',
           run() {
@@ -275,6 +244,7 @@ export function createActivities({ sc, bx, cy, M, mesh, keeper, community, cow, 
     return changed;
   }
   return {
+    bag, record,
     update,
     action,
     baba({ x, z }) {

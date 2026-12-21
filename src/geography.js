@@ -1,12 +1,27 @@
 import * as T from 'three';
+import { homeX } from './housePlan.js';
 
 // Similarity transform from the 997 x 733 reference, anchored on Susama Niwas
 // and Rapeya Shiv Mandir. The outlying footprints are estimates, not parcel data.
 export function world(u, v) {
   return [12 - 0.3656 * (u - 401) - 0.1366 * (v - 535), 0.1366 * (u - 401) - 0.3656 * (v - 535)];
 }
-export const basudeb = world(436, 314);
-export const radha = world(552, 452);
+// The closer 937 × 727 map uses different pixels. Match the home pin (344,487)
+// and the tip of the Shiv Mandir marker (232,298) without stretching either axis.
+export const shiv = [47, 29];
+const dx = 232 - 344, dy = 298 - 487, span = dx*dx + dy*dy;
+const a = ((shiv[0] - homeX)*dx + shiv[1]*dy) / span;
+const b = (shiv[1]*dx - (shiv[0] - homeX)*dy) / span;
+function localPin(u, v) {
+  return [homeX + a*(u-344) - b*(v-487), b*(u-344) + a*(v-487)];
+}
+// Looking out of Susama Niwas, +Z is forward and -X is right.
+export const radha = [homeX - 4.5, 32.5];
+export const gramadebati = localPin(235, 354);
+export const basudeb = localPin(409, 80);
+export const padmabati = localPin(499, 105);
+export const neighbourhood = localPin(468, 363);
+export const northAngle = Math.atan2(-b, a);
 export const north = world(445, 169);
 export const south = world(625, 669);
 export const mapCenter = world(498, 366);

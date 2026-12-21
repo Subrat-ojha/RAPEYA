@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { BufferGeometryUtils } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import anatomy from './assets/anatomy.json' with { type: 'json' };
 
 // MakeHuman CC0 extracts, quantized in tenths of a millimetre.
@@ -15,7 +15,7 @@ const face = anatomyMesh(anatomy.head),
   hand = anatomyMesh(anatomy.hand);
 const ball = new T.SphereGeometry(1, 10, 7);
 const shared = new WeakMap();
-const material = new T.MeshStandardMaterial({ vertexColors: true, skinning: true, roughness: 0.82 });
+const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.82 });
 const shoe = 0x241913;
 const faces = new Set();
 let nextFace = 0;
@@ -334,10 +334,10 @@ export function human(o) {
     pieces = [],
     fabric = [];
   const female = !!o.w,
-    skin = new T.Color(o.sk).convertSRGBToLinear().multiplyScalar(1.3),
+    skin = new T.Color(o.sk).multiplyScalar(1.3),
     pants = o.lg;
-  const top = new T.Color(o.sh).convertSRGBToLinear(),
-    cloth = new T.Color(pants).convertSRGBToLinear();
+  const top = new T.Color(o.sh),
+    cloth = new T.Color(pants);
   const dark = top.clone().multiplyScalar(0.54);
   const variant = o.variant ?? ((o.sh ^ (o.lg >>> 5)) & 255);
   const child = !!o.child;
@@ -345,8 +345,8 @@ export function human(o) {
   const wrapped = !female && !child && !o.sit && (o.towel || (o.variant != null && variant % 3 === 0));
   const hair = elder ? 0x847d74 : [0x130d0b, 0x241612, 0x0e0b0d][variant % 3];
   const build = child ? 0.92 : (female ? 0.91 : 0.969) + (variant % 5) * 0.038;
-  const gold = new T.Color(trim).convertSRGBToLinear(),
-    ivory = new T.Color(0xf6e8cb).convertSRGBToLinear();
+  const gold = new T.Color(trim),
+    ivory = new T.Color(0xf6e8cb);
   function joint(parent, x, y, z) {
     const bone = new T.Bone();
     bone.position.set(x, y, z);
@@ -377,7 +377,7 @@ export function human(o) {
       rgb = new Float32Array(n * 3),
       indices = new Uint8Array(n * 4),
       weights = new Float32Array(n * 4);
-    const c = tint.isColor ? tint : new T.Color(tint).convertSRGBToLinear();
+    const c = tint.isColor ? tint : new T.Color(tint);
     const weave = shape.userData.weave;
     if (tint === top) fabric.push([count, count + n]);
     for (let i = 0; i < n; i++) {
@@ -573,10 +573,11 @@ export function human(o) {
     add(hips, border, trim);
   }
   if (wrapped) add(hips, lungi, cloth);
-  const geometry = cached || BufferGeometryUtils.mergeBufferGeometries(pieces);
+  const geometry = cached || mergeGeometries(pieces);
   shared.set(o, geometry);
-  geometry.boundingSphere = new T.Sphere(new T.Vector3(0, 0.9, 0), 1.44);
   const body = new T.SkinnedMesh(geometry, material);
+  // SkinnedMesh culls against its own bounds. Cover walking, seated and sleeping poses.
+  body.boundingSphere = new T.Sphere(new T.Vector3(0, 0.9, 0), 1.44);
   g.add(body);
   g.updateMatrixWorld(true);
   body.bind(new T.Skeleton(bones));
@@ -591,7 +592,7 @@ export function human(o) {
   g.addEventListener('added', () => faces.add(ref));
   g.addEventListener('removed', () => faces.delete(ref));
   function dress(color) {
-    const c = new T.Color(color).convertSRGBToLinear(),
+    const c = new T.Color(color),
       attr = geometry.attributes.color;
     for (const [start, end] of fabric) for (let i = start; i < end; i++) c.toArray(attr.array, i * 3);
     attr.needsUpdate = true;

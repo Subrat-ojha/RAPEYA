@@ -1,7 +1,39 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createCommunity } from '../src/social.js';
-import { world } from '../src/geography.js';
+import { makeRoutine } from '../src/routines.js';
+import { world, shiv, radha, gramadebati, basudeb, padmabati, northAngle } from '../src/geography.js';
+import { homeX, upperFloor, roofHeight } from '../src/housePlan.js';
+
+test('the two stair flights meet on the landing and lead back down from the terrace', () => {
+  const path = [];
+  for (let i = 0; i < 8; i++) path.push([3.34 + .2*i, .79]);
+  path.push([5,.79], [5,1.26], [5,1.73]);
+  for (let i = 7; i >= 0; i--) path.push([3.34 + .2*i, 1.73]);
+  path.push([3,1.73], [0,1.73]);
+  let level = .6;
+  for (const [x,z] of path) {
+    const next = upperFloor(x,z,level,true);
+    assert.ok(next >= level && next - level < .21);
+    level = next;
+  }
+  assert.ok(level >= roofHeight);
+  assert.equal(upperFloor(0,-1,level), 3.75);
+  assert.equal(upperFloor(3,1.73,level,false), null);
+  assert.equal(upperFloor(3,1.73,level,true), roofHeight);
+  assert.equal(upperFloor(3,.79,level,true), null);
+  assert.equal(upperFloor(4.3,.2,level,true), null);
+  assert.equal(upperFloor(4.6,-2,level), null);
+  assert.equal(upperFloor(7.6,1,level), null);
+  assert.equal(upperFloor(4,1.26,level), null);
+  for (const [x,z] of path.reverse()) {
+    const next = upperFloor(x,z,level,true);
+    assert.ok(next <= level && level - next < .21);
+    level = next;
+  }
+  assert.equal(upperFloor(3,.79,level), undefined);
+  assert.ok(level - .6 < .21);
+});
 
 const spectator = { x: 15, y: 10, z: 15 };
 const person = (x) => ({ g: { position: { x, z: 7 }, rotation: { y: 0 } } });
@@ -51,10 +83,43 @@ test('school, cricket, rain shelter and sleep follow the clock and rain interrup
   assert.equal(a.action,'sleep');
 });
 
+test('daily departures and returns follow the village clock even for staggered routines', () => {
+  const task = (job,id) => {
+    const routine = makeRoutine({job,id,p:{},energy:.5},()=>true);
+    return hour => routine({day:1, hour, shopOpen:hour>=7 && hour<20}).goal;
+  };
+  const student = task('student',5), farmer = task('farmer',4);
+  assert.equal(farmer(5),'Temple');
+  assert.equal(student(7.4),'Groceries');
+  assert.equal(student(8.99),'Homework');
+  assert.equal(student(9),'School');
+  assert.equal(student(12),'Lunch');
+  assert.equal(farmer(12),'Rice field');
+  assert.equal(student(15.99),'School');
+  assert.equal(student(16),'Cricket');
+  assert.equal(student(18),'Homework');
+  assert.equal(task('tailor',2)(18),'Temple');
+  assert.equal(student(20),'Dinner at home');
+  assert.equal(farmer(23),'Asleep');
+});
+
 test('reference coordinates align home and temple with their 3D footprints', () => {
   assert.deepEqual(world(401, 535), [12, 0]);
   const [x, z] = world(343, 434);
   assert.ok(Math.hypot(x - 47, z - 29) < 0.1);
+});
+
+test('Radhakrishna is just right of straight ahead when looking out the front gate', () => {
+  const right = homeX - radha[0], forward = radha[1] - 6.4;
+  assert.ok(right > 0 && forward > 0 && Math.atan2(right, forward) < Math.PI / 12);
+});
+
+test('the north-up home map preserves the western temples and northern landmarks', () => {
+  const east = ([x,z]) => (x-homeX)*Math.cos(northAngle) - z*Math.sin(northAngle);
+  const north = ([x,z]) => -(x-homeX)*Math.sin(northAngle) - z*Math.cos(northAngle);
+  assert.ok(east(shiv) < 0 && Math.abs(east(gramadebati)-east(shiv)) < 1);
+  assert.ok(north(shiv) > north(gramadebati) && north(gramadebati) > 0);
+  assert.ok(north(basudeb) > north(padmabati) && east(padmabati) > east(basudeb));
 });
 
 test('a dispute involves a pair, influences witnesses and enforces a cooling-off period', () => {

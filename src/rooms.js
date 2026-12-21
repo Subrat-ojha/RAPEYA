@@ -85,7 +85,7 @@ export function connectRooms(sc, controls, home) {
       p.speed = goal.speed;
       p.riding = goal.riding;
       ride.vehicle.visible = p.riding;
-      ride.update(p, home.floor(p.x, p.z), p.speed * dt, 0, false, false, true);
+      ride.update(p, goal.level || home.floor(p.x, p.z), p.speed * dt, 0, false, false, true);
     }
   };
 }

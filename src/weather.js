@@ -1,14 +1,18 @@
 import * as T from 'three';
-import { cam, sc, patches } from './rendering.js';
+import { cam, sc } from './rendering.js';
 import { thunder } from './audio.js';
+import { homeX } from './housePlan.js';
 import { roads } from './roads.js';
+import { settings } from './fieldPanel.js';
 
-function forecast(hour, day) {
-  if (hour < 4) return 'clear';
-  if (hour < 7) return 'mist';
+function forecast({hour, day, climate}) {
+  if (climate === 'winter') return hour >= 4 && hour < 10 ? 'mist' : 'clear';
+  if (climate === 'summer') return hour >= 7 && hour < 18 ? 'summer' : 'clear';
+  if (climate === 'autumn') return hour >= 5 && hour < 7 ? 'mist' : 'clear';
+  if (climate === 'spring') return hour >= 14 && hour < 15 ? 'light' : 'clear';
   // Shift the monsoon front between days without tying the weather to wall time.
   const onset = 12 + (day * 5) % 4;
-  if (hour < onset) return hour < 10 ? 'clear' : 'summer';
+  if (hour < onset) return hour < 5 ? 'cloud' : 'light';
   if (hour < onset + 1) return 'light';
   if (hour < onset + 2) return 'rain';
   if (hour < onset + 3) return 'storm';
@@ -77,11 +81,6 @@ function lightning() {
 export function createWeather(BL, RP, glow) {
   const strikes = lightning();
   const dewPositions = [], dustPositions = [];
-  for (const { grass, total } of patches) {
-    const m = grass.instanceMatrix.array;
-    for (let i = 0; i < total * 16; i += 64)
-      dewPositions.push(m[i + 12], m[i + 5] * 0.2, m[i + 14]);
-  }
   for (const road of [RP, ...roads]) {
     for (let i = 1; i < road.length; i++) {
       const [x, z] = road[i - 1], [a, b] = road[i];
@@ -89,6 +88,7 @@ export function createWeather(BL, RP, glow) {
       for (let k = 0; k < n; k++) {
         const u = (k + Math.random()) / n;
         dustPositions.push(x + (a - x) * u, 0.22 + Math.random() * 0.6, z + (b - z) * u + Math.random() * 2 - 1);
+        dewPositions.push(x + (a - x) * u, 0.16, z + (b - z) * u + (k % 2 ? 3 : -3));
       }
     }
   }
@@ -98,7 +98,7 @@ export function createWeather(BL, RP, glow) {
 
   // Eaves are in world space: water remains outside the front door even from inside.
   const eaves = [
-    [12, 4.53, 4.5, 3.5], [8.3, 2.83, 3, 3.4], [15.7, 2.83, 3, 3.4],
+    [homeX, 4.53, 4.5, 3.5], [homeX - 4.9, 2.83, 5.6, 3.4], [homeX + 4.9, 2.83, 5.6, 3.4],
     [-20, 4.04, 6.7, 2.45], [-11, 7.02, 6, 2.55],
   ];
   for (const [x, z, w, d, h] of BL) eaves.push([x, z + (z > 9.5 ? -1 : 1) * (d / 2 + 0.2), w, h]);
@@ -109,7 +109,7 @@ export function createWeather(BL, RP, glow) {
   const seeds = Float32Array.from({ length: count * 3 }, () => Math.random());
   let previous, drift = 0, fall = 0, wet = 0;
   return (t, dt, sim, choice) => {
-    const weather = choice === 'auto' ? forecast(sim.hour, sim.day) : choice;
+    const weather = choice === 'auto' ? forecast(sim) : choice;
     const storm = weather === 'storm', summer = weather === 'summer';
     const intensity = storm || weather === 'rain' ? 1 : weather === 'light' ? 0.6 : 0;
     const canopy = intensity > 0 || summer;
@@ -118,17 +118,20 @@ export function createWeather(BL, RP, glow) {
     if (intensity) wet = Math.min(1, wet + dt * intensity * 0.32);
     else wet = Math.max(0, wet - dt * (summer ? 0.09 : 0.012));
     sim.weather = weather;
+    sim.mist = weather === 'mist' ? 1 : choice !== 'auto' ? 0 :
+      T.MathUtils.smoothstep(sim.hour,4.25,5) * (1 - T.MathUtils.smoothstep(sim.hour,5.25,7));
     sim.rain = intensity;
-    sim.wet = wet;
+    sim.wet = settings.wetness < 0 ? wet : settings.wetness / 100;
+    sim.drought = settings.drought < 0 ? (1-sim.wet) * (summer ? .78 : sim.climate === 'summer' ? .33 : .04) : settings.drought / 100;
     sim.wind = (storm ? 1.71 : 0.34 + intensity * 0.68 + (summer ? 0.25 : 0)) *
-      (1 + 0.15 * Math.sin(t * 1.3));
+      (1 + .0015 * settings.gusts * Math.sin(t * 1.3)) * settings.breeze / 100;
     dust.visible = summer && sim.daylight > 0;
     if (dust.visible) {
       dust.position.set(Math.sin(t * 0.5) * 1.9, Math.sin(t * 1.3) * 0.15, Math.cos(t * 0.67));
       dust.material.opacity = sim.daylight * (0.083 + 0.038 * Math.sin(t * 0.88));
     }
-    dew.visible = weather === 'mist' || (wet > 0 && !intensity);
-    if (dew.visible) dew.material.opacity = (weather === 'mist' ? 1 : wet) * (0.58 + 0.22 * Math.sin(t * 2));
+    dew.visible = weather === 'mist' || (sim.wet > 0 && !intensity);
+    if (dew.visible) dew.material.opacity = (weather === 'mist' ? 1 : sim.wet) * (0.58 + 0.22 * Math.sin(t * 2));
 
     rain.visible = intensity > 0 && cam.position.y < 110;
     if (rain.visible) {
@@ -144,8 +147,9 @@ export function createWeather(BL, RP, glow) {
         const x = seeds[i + 1] * size + drift, z = seeds[i + 2] * size;
         const px = x + size * Math.round((cam.position.x - x) / size);
         const pz = z + size * Math.round((cam.position.z - z) / size);
+        if (y < 6.34 && Math.abs(px - homeX - 4.33) < 1.46 && Math.abs(pz - 1.26) < 1.31) continue;
         if (y < 3.8 && (
-          (Math.abs(px - 12) < 5.8 && pz > -3.8 && pz < (Math.abs(px - 12) < 2.3 ? 4.55 : 2.83)) ||
+          (Math.abs(px - homeX) < 7.7 && pz > -9.8 && pz < (Math.abs(px - homeX) < 2.3 ? 4.55 : 2.83)) ||
           (Math.abs(px) < 4 && pz > -2.73 && pz < 3.12) ||
           (Math.abs(px) < 3.5 && pz > 2.4 && pz < 6.68 && y < 2.9) ||
           (px > -14 && px < -8 && pz > 3 && pz < 7 && y < 2.9) ||

@@ -32,8 +32,8 @@ export function createShop({ sc, keeper, home, bx, M, ctex }) {
   let previous = new T.Vector3(0.6, 0.3, 0.8);
   for (const [x, y, z] of [
     [-2.95, 0.3, 0.76], [-3.25, 0.3, 1.44], [-3.8, 0.3, 1.44], [-4.12, 0, 1.44],
-    [-4.08, 0, 5.2], [-2.9, 0, 6.9], [4, 0, 7.46], [12, 0, 7.28],
-    [12, 0, 5.9], [12, 0.608, 4.3], [12, 0.608, 0], [14.55, 0.608, 0], [14.55, 0.608, 0.54],
+    [-4.08, 0, 5.2], [-2.9, 0, 6.9], [4, 0, 7.46], [home.origin, 0, 7.46],
+    [home.origin, 0, 5.9], [home.origin, .608, 4.3], [home.origin, .608, .46], [home.origin + 1.9, .608, .46],
   ]) {
     const end = new T.Vector3(x, y, z);
     path.add(new T.LineCurve3(previous, end));
@@ -54,12 +54,12 @@ export function createShop({ sc, keeper, home, bx, M, ctex }) {
   }
   function update(t, dt, sim) {
     const { hour, rain } = sim;
-    const goingHome = hour < 6.4 || hour >= 21;
-    if (sim.jumped && (hour >= 7 && hour < 21 || hour >= 22 || hour < 6.4)) {
+    const goingHome = hour < 6.4 || hour >= 20;
+    if (sim.jumped && (hour >= 7 || hour < 6.4)) {
       distance = goingHome ? length : 0;
       pos.copy(goingHome ? previous : path.curves[0].v1);
     }
-    const doorZone = pos.x === 12 && pos.z > 0.15 && pos.z < 3.35;
+    const doorZone = pos.x === home.origin && pos.z > .15 && pos.z < 3.35;
     const wait = doorZone && !home.admit();
     if (usingDoor && !doorZone) home.release();
     usingDoor = doorZone;
@@ -68,10 +68,10 @@ export function createShop({ sc, keeper, home, bx, M, ctex }) {
     const dx = pos.x, dz = pos.z;
     if (distance !== old) pos.copy(path.getPoint(distance / length));
     sideDoor.position.z += ((distance > 2.7 && distance < 6.4 ? 0.26 : 1.46) - sideDoor.position.z) * Math.min(1, dt * 8);
-    sim.shopOpen = distance === 0 && hour >= 7 && hour < 21;
+    sim.shopOpen = distance === 0 && hour >= 7 && hour < 20;
     const sleeping = distance === length && (hour >= 22.5 || hour < 5);
     keeper.g.visible = !sleeping;
-    const dinner = distance === length && hour >= 21 && hour < 21.8;
+    const dinner = distance === length && hour >= 20 && hour < 21.3;
     keeper.goal = sleeping ? 'Asleep' : dinner ? 'Family dinner' : distance === length ? 'At home' : distance > 0
       ? goingHome ? 'Walking home' : 'Walking to the shop' : sim.shopOpen ? 'Serving customers' : 'Opening up';
     const travelled = Math.abs(distance - old);
@@ -95,5 +95,5 @@ export function createShop({ sc, keeper, home, bx, M, ctex }) {
     awning.position.set(0, 2.85 - awning.scale.z * 0.035, 2.4 + awning.scale.z / 2);
     grillCover.visible = shadeNeeded;
   }
-  return { update, talk };
+  return { update, talk, moving: [shutter, sideDoor, awning, grillCover] };
 }

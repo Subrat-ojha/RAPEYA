@@ -76,7 +76,7 @@ const bikeFinishes = new Map();
 function bikeFinish(url) {
   if (!bikeFinishes.has(url)) {
     const map = new T.TextureLoader().load(url);
-    map.encoding = T.sRGBEncoding;
+    map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;
     bikeFinishes.set(url, new T.MeshStandardMaterial({ map, roughness: 0.3 }));
   }

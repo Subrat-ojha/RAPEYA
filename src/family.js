@@ -1,30 +1,60 @@
 import { MathUtils } from 'three';
 import { sit, stride } from './human.js';
+import { beds } from './housePlan.js';
 
 const { clamp, lerp } = MathUtils;
 const pi = Math.PI;
 const turn = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
-// Every room opens onto this clear strip. Seat coordinates are reached only after dismounting the aisle.
-const aisle = -0.28;
+const aisle = -3.25;
 const place = (task, x, z, yaw, seat = 0, sx = x, sz = z) => ({ task, x, z, yaw, seat, sx, sz });
-const sofa = (x, yaw, task = 'chat') => place(task, x, -1.3, yaw, 0.46, x, -2.15);
-const desk = place('work', -2.46, 0.87, 0, 0.46, -3.58, 0.89);
-const tea = place('tea', 0.38, -1.57, -pi / 2, 0.18);
-const stove = place('cook', 2.88, -2.21, pi);
-const room = place('chat', 3.14, -1.3, pi / 2);
-const basin = place('wash', 0.63, -1.83, pi / 2);
-const windowSeat = place('chat', -4.66, 1.03, -0.25);
-const visit = place('chat', -4.63, 0.46, 2.56);
-const play = place('play', -4.63, -0.07, 0);
-const draw = sofa(-3.58, 0, 'draw');
-const childSeat = sofa(-3.58, 0);
-const debaSeat = sofa(-4.5, 0.39);
-const suchiSeat = sofa(-2.66, -0.39);
-const nearDesk = place('chat', -2.54, -0.67, -0.67);
-const byMaa = place('follow', 2.39, -1.31, 2.65);
-const bySatya = place('follow', 0.43, -0.75, pi);
-const byFamily = place('follow', -3.73, -0.41, -1.25);
-const meals = [8, 13, 20.75];
+const sofa = (x, yaw, task = 'chat') => place(task, x, -7.74, yaw, .46, x, -8.63);
+function sleepAt(bed, approachX, approachZ, offset = 0) {
+  return place('sleep', approachX, approachZ, bed.yaw, .6, bed.x + offset, bed.z);
+}
+const desk = place('work', 3.54, -7.93, pi, .46, 4.52, -7.93);
+const tea = place('tea', -.48, -1.88, -pi / 2, .18);
+const stove = place('cook', -3.95, -8.18, pi);
+const room = place('chat', 1.45, -.44, -pi / 2);
+const basin = place('wash', 4.25, -.93, pi);
+const windowSeat = place('chat', -3.95, .39, pi);
+const visit = place('chat', -1.89, -7.74, pi / 2);
+const play = place('play', 1.02, -.36, 0);
+const draw = sofa(.53, 0, 'draw');
+const childSeat = sofa(.53, 0);
+const debaSeat = sofa(-.39, .39);
+const suchiSeat = sofa(1.45, -.39);
+const nearDesk = place('chat', 4.18, -6.7, pi);
+const byMaa = place('follow', -3.95, -7.45, pi);
+const bySatya = place('follow', .32, -1.81, -pi / 2);
+const byFamily = place('follow', -.48, -7.74, pi);
+const meals = [8, 13, 20];
+
+function roomAt(x, z) {
+  if (x > 3.05 && z < -2) return 'desk';
+  if (z < -4.6) return x < -2.62 ? 'kitchen' : 'family';
+  if (x < -2.62 && z > -2) return 'maa';
+  if (x > 5.5 && z > -2 && z < .83) return 'bathroom';
+  return 'hall';
+}
+
+// The sofa is parallel to the hall, but only its left end has a doorway.
+function waypoint(m, s) {
+  const doorway = -1.89;
+  const fromFamily = roomAt(m.x, m.z) === 'family';
+  const toFamily = roomAt(s.x, s.z) === 'family';
+  if (fromFamily && toFamily && m.z === s.z) return s;
+  if (fromFamily && m.x !== doorway) return { x: doorway, z: m.z };
+  // Approach the basin from the hall, not through the bedroom partition.
+  if (s !== basin && m.z === basin.z && m.x > 2.55) return { x: 2.55, z: basin.z };
+  if (s === basin) {
+    if (m.z === basin.z) return s;
+    if (m.x === 2.55) return { x: 2.55, z: basin.z };
+    return { x: m.z === aisle ? 2.55 : m.x, z: aisle };
+  }
+  const x = toFamily ? doorway : s.x;
+  if (m.x !== x) return { x: m.z === aisle ? x : m.x, z: aisle };
+  return { x, z: s.z };
+}
 
 export function createFamily(person, origin) {
   const members = [];
@@ -56,21 +86,21 @@ export function createFamily(person, origin) {
   }
   const satya = relative('Satyabrata Ojha', 'Brother',
     { sh: 0x277794, lg: 0x283445, sk: 0x965c38, mus: 0 },
-    place('sleep', -3.58, -0.59, 0), place('eat', 0.38, -1.92, -pi / 2, 0.18),
+    sleepAt(beds.satya, 4.9, -5.5), place('eat', -.48, -1.88, -pi / 2, .18),
     [[6.25, basin], [6.6, desk], [10.1, tea], [10.65, desk], [14.1, room], [14.7, desk],
       [16.7, tea], [17.25, desk], [19.4, room], [20.15, desk], [22.5, null]],
     ['Subrat! Give me a minute to finish this on my laptop.', 'How was the ride, bhai?',
       'Tell Baba I’ll stop by the shop when I finish here.']);
-  const deba = relative('Debabarata Ojha', 'Brother',
+  const deba = relative('Debabrata Ojha', 'Brother',
     { sh: 0xc06629, lg: 0xf2e0b8, sk: 0x915732 },
-    place('sleep', -4.65, -0.59, 0), sofa(-4.5, 0.25, 'eat'),
+    sleepAt(beds.family, .54, -7.74, -.83), sofa(-.39, .25, 'eat'),
     [[5.75, windowSeat], [6.5, debaSeat], [9, room], [10, debaSeat], [11.3, windowSeat],
       [12.5, debaSeat], [15.3, basin], [16.2, debaSeat], [18, windowSeat], [19, debaSeat], [22, null]],
     ['Come sit with us, Subrat. Debasmita has a story for you.', 'Did you hear the end of her story?',
       'Stay a little longer, bhai. How’s Baba doing?']);
   const niece = relative('Debasmita Ojha', 'Niece',
     { w: 1, child: true, sh: 0xffcb47, lg: 0xc5366d, sk: 0xac724d },
-    place('sleep', -3.58, -1.3, pi / 2, 0.46, -3.58, -2.15), sofa(-3.58, 0, 'eat'),
+    sleepAt(beds.family, 1.37, -7.74), sofa(.53, 0, 'eat'),
     [[6.65, draw], [8.6, play], [9.25, draw], [10.12, bySatya], [10.65, childSeat],
       [11.48, byMaa], [12.4, draw], [13.7, childSeat], [14.3, play], [15.1, draw],
       [16.73, bySatya], [17.27, play], [17.9, byFamily], [18.85, byMaa], [19.7, draw], [21.5, null]],
@@ -78,14 +108,14 @@ export function createFamily(person, origin) {
       'Next time, can we draw your bike together?'], 0.61);
   const suchi = relative('Suchismita Ojha', 'Sister-in-law',
     { w: 1, sh: 0xe0ac3c, lg: 0x92214b, sk: 0x9e6440 },
-    place('sleep', -2.53, -0.59, 0), sofa(-2.66, -0.25, 'eat'),
+    sleepAt(beds.family, 2.2, -7.74, .83), sofa(1.45, -.25, 'eat'),
     [[5.35, basin], [6.2, suchiSeat], [8.8, nearDesk], [9.5, suchiSeat], [11.8, basin],
       [12.45, suchiSeat], [14.6, nearDesk], [15.05, suchiSeat], [17.8, basin], [18.5, suchiSeat], [22.85, null]],
     ['Subrat, come and sit with us.', 'Debasmita has been waiting to show you her drawing.',
       'Will you bring some more tea leaves from the shop?']);
   const maa = relative('Maa', 'Mother',
     { w: 1, sh: 0x9b3634, lg: 0xe4a73d, sk: 0x965c3a },
-    place('sleep', 3.17, -1.47, 0), place('eat', 0.38, -1.07, -pi / 2, 0.18),
+    sleepAt(beds.maa, -3.95, .45), place('eat', -.48, -1.15, -pi / 2, .18),
     [[5, stove], [6, visit], [6.65, stove], [8.55, basin], [9, visit], [10.65, room],
       [11.42, stove], [13.6, visit], [14.3, tea], [15.2, room], [16.45, stove],
       [17.15, visit], [18.8, stove], [21.35, room], [22.15, null]],
@@ -94,7 +124,7 @@ export function createFamily(person, origin) {
 
   let mealTime = 0, breakLeft = 0, raining = false;
   function destination(m, hour) {
-    if (mealTime && hour >= mealTime + (m === maa ? 0.11 : 0)) return m.meal;
+    if (mealTime && hour >= mealTime + (m === maa && mealTime !== 20 ? .11 : 0)) return m.meal;
     if (m === satya && breakLeft > 0) return tea;
     for (let i = m.schedule.length - 1; i >= 0; i--) {
       const [start, spot] = m.schedule[i];
@@ -113,15 +143,13 @@ export function createFamily(person, origin) {
     const s = m.spot;
     let distance = 0;
     if (m.pose === 0 && (m.x !== s.x || m.z !== s.z)) {
-      const crossing = m.x !== s.x;
-      const x = crossing && m.z !== aisle ? m.x : s.x;
-      const z = crossing ? aisle : s.z;
+      const { x, z } = waypoint(m, s);
       const dx = x - m.x, dz = z - m.z;
       const length = Math.abs(dx) + Math.abs(dz);
       const leader = s === byMaa ? maa : s === bySatya ? satya : s === byFamily ? deba : null;
       // Keep a gap behind a moving adult on the shared corridor.
       const following = leader && leader.task === '' && m.z === aisle && leader.z === aisle && dx * (leader.x - m.x) >= 0;
-      distance = Math.min(length, dt * (m === niece ? 1.36 : 1.07), following ? Math.max(0, Math.abs(m.x - leader.x) - 0.64) : Infinity);
+      distance = Math.min(length, dt * (m === niece ? 1.45 : 1.25), following ? Math.max(0, Math.abs(m.x - leader.x) - 0.64) : Infinity);
       m.x = distance === length ? x : m.x + Math.sign(dx) * distance;
       m.z = distance === length ? z : m.z + Math.sign(dz) * distance;
       m.yaw += turn(Math.atan2(dx, dz) - m.yaw) * Math.min(1, dt * 10);
@@ -130,15 +158,15 @@ export function createFamily(person, origin) {
       if (m.pose === 1 || (!s.seat && s.task !== 'sleep')) m.task = s.task;
     }
     const k = MathUtils.smoothstep(m.pose, 0, 1);
-    const yaw = s === desk ? (1 - k) * pi / 2 : s.yaw;
+    const yaw = s === desk ? lerp(pi / 2, s.yaw, k) : s.yaw;
     if (!distance) m.yaw += turn(yaw - m.yaw) * Math.min(1, dt * 8);
     p.g.rotation.y = m.yaw;
     p.g.position.set(origin + lerp(m.x, s.sx, k), 0.61 + s.seat * (1 - scale) * k, lerp(m.z, s.sz, k));
     p.sitting = !!s.seat && k > 0;
     p.seat = s.seat;
     const swing = stride(p, distance / scale, distance ? 1 : 0);
+    p.hips.rotation.x = s.task === 'sleep' ? -pi / 2 * k : 0;
     if (s.task === 'sleep') {
-      p.hips.rotation.x = -pi / 2 * k;
       p.hips.position.y = lerp(0.92, 0.15 + s.seat, k);
     } else if (k) sit(p, k, p.ph + m.time);
     return swing;
@@ -155,7 +183,7 @@ export function createFamily(person, origin) {
         if (other === m || !other.task || other.task === 'sleep') continue;
         const a = p.g.position, b = other.p.g.position;
         const d = a.distanceTo(b);
-        if (d >= closest || Math.round((a.x - origin) / 3.6) !== Math.round((b.x - origin) / 3.6)) continue;
+        if (d >= closest || roomAt(a.x - origin, a.z) !== roomAt(b.x - origin, b.z)) continue;
         closest = d;
         look = turn(Math.atan2(b.x - a.x, b.z - a.z) - m.yaw);
         chatting = (Math.floor(t / 3) % 3 === (a.x < b.x ? 1 : 2)) && other.speaking <= 0;
@@ -204,10 +232,11 @@ export function createFamily(person, origin) {
     eat: [16, 'Share a family meal', 'Here’s your thali, Subrat. Try the dal while it’s warm.'],
   };
   function action(x, z) {
+    const consume = this.consume;
     let nearest, distance = 1.9 ** 2;
     for (const m of members) {
       const a = m.p.g.position;
-      if (Math.round(x / 3.6) !== Math.round((a.x - origin) / 3.6)) continue;
+      if (roomAt(x, z) !== roomAt(a.x - origin, a.z)) continue;
       const d = (x - (a.x - origin)) ** 2 + (z - a.z) ** 2;
       if (d < distance) { nearest = m; distance = d; }
     }
@@ -227,6 +256,10 @@ export function createFamily(person, origin) {
           m.shared = true;
           m.memories |= activity[0];
           line = activity[2];
+          if (m.task === 'cook' || m.task === 'eat') {
+            const crop = consume?.();
+            if (crop) line += ` We used ${crop} from our garden.`;
+          }
           if (m.task === 'work') breakLeft = 25;
           if (m.task === 'play') m.responding = 3;
           if (m.task === 'eat') for (const other of members) if (other.task === 'eat') other.shared = true;
@@ -248,12 +281,14 @@ export function createFamily(person, origin) {
   function update(t, dt, sim) {
     raining = sim.rain > 0;
     mealTime = 0;
-    for (const start of meals) if (sim.hour >= start && sim.hour < start + (start === 20.75 ? 1.05 : 0.62)) mealTime = start;
+    for (const start of meals) if (sim.hour >= start && sim.hour < start + (start === 20 ? 1.3 : .62)) mealTime = start;
     breakLeft = Math.max(0, breakLeft - dt);
     if (mealTime || sim.hour < 6.6 || sim.hour >= 22.5) breakLeft = 0;
     for (const m of members) {
       const goal = destination(m, sim.hour);
-      if (!m.spot) {
+      if (!m.spot || sim.jumped) {
+        m.shared = false;
+        m.task = goal.task;
         m.spot = goal;
         m.x = goal.x;
         m.z = goal.z;
@@ -267,5 +302,5 @@ export function createFamily(person, origin) {
     }
     for (const m of members) animate(m, t, dt);
   }
-  return { members, satya, maa, niece, action, update };
+  return { members, satya, maa, niece, desk, action, update };
 }

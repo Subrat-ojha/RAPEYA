@@ -8,7 +8,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "three": "0.128.0"
+    "three": "0.187.0",
+    "weedsjs": "file:vendor/weedsjs"
   },
   "devDependencies": {
     "vite": "^7.3.0",

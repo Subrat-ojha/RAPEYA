@@ -178,6 +178,10 @@ function configure(server) {
   });
 }
 export default defineConfig({
+  server: { allowedHosts: ['.trycloudflare.com'] },
+  preview: { allowedHosts: ['.trycloudflare.com'] },
+  build: { target: 'esnext' },
+  optimizeDeps: { exclude: ['weedsjs', 'three/addons/loaders/KTX2Loader.js'] },
   plugins: [
     viteSingleFile(),
     { name: 'village-local', configureServer: configure, configurePreviewServer: configure },
