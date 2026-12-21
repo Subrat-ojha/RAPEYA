@@ -19,5 +19,10 @@ export function movement(player) {
   const { x, z, yaw, riding, speed } = player;
   if (!Number.isFinite(x) || Math.abs(x) > 1024 || !Number.isFinite(z) || Math.abs(z) > 1024 ||
       !Number.isFinite(yaw) || typeof riding !== 'boolean' || !Number.isFinite(speed) || Math.abs(speed) > 100) return;
-  return { x, z, yaw: yaw % (2 * Math.PI), riding, speed };
+  const pose = { x, z, yaw: yaw % (2 * Math.PI), riding, speed };
+  if (player.level !== undefined) {
+    if (!Number.isFinite(player.level) || player.level < 0 || player.level > 3.75) return;
+    pose.level = player.level;
+  }
+  return pose;
 }

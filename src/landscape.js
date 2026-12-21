@@ -83,6 +83,7 @@ export function addLandscape({ sc, ctex, createWater, nearRoad, BL }) {
     map: rice, polygonOffset: true, polygonOffsetUnits: -1,
   });
   const crops = [0x759a48,0x517d41,0x94a948,0xc5ae5b,0x508366,0x658d41];
+  const parcels = [];
   const strips = fields.map(([u,v,angle,w,h,cols,rows]) => {
     const c = Math.cos(angle), s = Math.sin(angle);
     const [x,z] = world(u,v), [endX,endZ] = world(u+c,v+s);
@@ -92,6 +93,7 @@ export function addLandscape({ sc, ctex, createWater, nearRoad, BL }) {
       for (let i = 1; i <= cols; i++) {
         const right = i === cols ? w : (i+rand()*.46-.23)*w/cols;
         const a = (left+right)/2, b = (j+.5)*h/rows;
+        parcels.push([x+dx*a-dz*b,z+dz*a+dx*b,yaw,(right-left)*scale-.26,h/rows*scale-.26]);
         addPlot(x+dx*a-dz*b, .01, z+dz*a+dx*b, yaw, (right-left)*scale-.26, 1, h/rows*scale-.26,
           crops[Math.floor(rand()*crops.length)]);
         left = right;
@@ -119,26 +121,8 @@ export function addLandscape({ sc, ctex, createWater, nearRoad, BL }) {
       trees.push([x,z]);
     }
   }
-  const leaves = ctex(128,128,(g) => {
-    const shade = g.createLinearGradient(0,0,0,128);
-    shade.addColorStop(0,'#b2b998');
-    shade.addColorStop(1,'#475349');
-    g.fillStyle = shade;
-    g.fillRect(0,0,128,128);
-    for (let i = 0; i < 1300; i++) {
-      g.fillStyle = i%2 ? '#d3dd9755' : '#122e2155';
-      g.fillRect(rand()*128,rand()*128,2+rand()*4,2);
-    }
-  });
-  const addTrunk = batch(new T.CylinderGeometry(.13,.32,1,5,1,true), trees.length, { color: 0x3c2b1c });
-  const addCrown = batch(new T.IcosahedronGeometry(1,0), trees.length*2, { map: leaves });
-  const greens = [0x235b2d,0x39732c,0x2d663b,0x49752e,0x315020];
-  for (const [x,z] of trees) {
-    const s = .86 + rand()*.94, a = rand()*Math.PI*2, r = (1.9+rand()*.7)*s;
-    const green = greens[Math.floor(rand()*greens.length)];
-    addTrunk(x,1.6*s,z,a,s,3.2*s,s);
-    addCrown(x,3.8*s,z,a,r,1.94*s,r*.91,green);
-    addCrown(x+Math.cos(a)*s,4.65*s,z+Math.sin(a)*s,-a,r*.73,1.63*s,r*.78,green);
-  }
-  return { waters, containsWater };
+  for (const x of [46,54]) parcels.push([x,-6,0,6.5,7.5]);
+  for (const x of [46,54]) parcels.push([x,-15,0,6.5,7.5]);
+  const ponds = banks.map(bank => bank.map(([u,v]) => world(u,v)));
+  return { waters, containsWater, trees, fields, parcels, ponds };
 }

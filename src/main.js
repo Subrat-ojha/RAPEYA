@@ -1,10 +1,13 @@
-import { R, cam, sc, adapt, updateVegetation } from './rendering.js';
+import { R, cam, sc, adapt } from './rendering.js';
 import { animate, pickable, canWalk, home, activities, lanes } from './village.js';
 import { createControls } from './camera.js';
 import { updateListener } from './audio.js';
 import { connectRooms } from './rooms.js';
+import { shiv, radha, gramadebati, basudeb, padmabati } from './geography.js';
+import weedsLicense from '../vendor/weedsjs/LICENSE?raw';
 
 const byId = (id) => document.getElementById(id);
+byId('weedsLicense').textContent = weedsLicense;
 const guide = byId('guide'),
   chat = byId('chat'),
   interact = byId('interact'),
@@ -19,12 +22,14 @@ const controls = createControls(R, cam, pickable, canWalk, home, sc, notify);
 const peers = connectRooms(sc, controls, home);
 byId('menu').onclick = () => guide.showModal();
 guide.addEventListener('click', (e) => {
-  if (e.target.matches('[data-v],#walk,#returnHome,#fly')) guide.close();
+  if (e.target.matches('[data-v],#walk,#returnHome,#fly,#perspective,#ride')) guide.close();
 });
 function action() {
   const p = controls.player;
   if (!p || p.riding) return null;
-  return home.action(p.x, p.z) ?? (home.inside(p.x, p.z) ? null : activities.action(p));
+  if (p.level) return home.action(p.x, p.z, p.level);
+  return activities.baba(p) ?? home.action(p.x, p.z) ??
+    (home.inside(p.x, p.z) ? null : activities.planting.action(p) ?? activities.action(p));
 }
 interact.onclick = () => {
   const current = action();
@@ -37,7 +42,7 @@ window.addEventListener('keydown', (e) => {
     e.metaKey ||
     e.ctrlKey ||
     e.altKey ||
-    e.target instanceof HTMLInputElement
+    e.target.matches?.('input,select,#fieldPanel *')
   )
     return;
   if (e.code === 'KeyM') guide.open ? guide.close() : guide.showModal();
@@ -143,6 +148,11 @@ const radar = byId('radar'),
   ctx = radar.getContext('2d'),
   paths = new Path2D();
 for (const lane of lanes) lane.forEach(([x, z], i) => (i ? paths.lineTo(x, z) : paths.moveTo(x, z)));
+const pins = [
+  [home.origin, 1, '#ffcf77'], [0, 2, '#71e6b4'], [...shiv, '#ff8763'],
+  [...radha, '#ff8763'], [...gramadebati, '#ff8763'], [...basudeb, '#ff8763'], [...padmabati, '#ffcf77'],
+];
+let radarX, radarZ, radarYaw;
 function hud() {
   const a = action(),
     p = controls.player;
@@ -151,7 +161,10 @@ function hud() {
   const label = interact.querySelector('span');
   if (a && label.textContent !== a.label) label.textContent = a.label;
   radar.hidden = !p || !!home.floor(p.x, p.z);
-  if (radar.hidden) return;
+  if (radar.hidden || (radarX === p.x && radarZ === p.z && radarYaw === p.yaw)) return;
+  radarX = p.x;
+  radarZ = p.z;
+  radarYaw = p.yaw;
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.fillStyle = '#101f2b';
   ctx.fillRect(0, 0, 320, 320);
@@ -166,11 +179,7 @@ function hud() {
   ctx.strokeStyle = '#928674';
   ctx.lineWidth = 2;
   ctx.stroke(paths);
-  for (const [x, z, color] of [
-    [12, 1, '#ffcf77'],
-    [0, 2, '#71e6b4'],
-    [47, 29, '#ff8763'],
-  ]) {
+  for (const [x, z, color] of pins) {
     ctx.fillStyle = color;
     ctx.fillRect(x - 2, z - 2, 4, 4);
   }
@@ -185,26 +194,61 @@ function hud() {
 }
 let last = 0,
   next = 0;
-function frame(ms) {
-  const dt = Math.min((ms - last) / 1000, 0.05);
+function updateScene(ms) {
+  const elapsed = (ms - last) / 1000;
+  const dt = Math.min(elapsed, 0.05);
   last = ms;
-  adapt(ms);
   controls.update(ms, dt);
   const near = cam.position.y > 100 ? 10 : cam.position.y > 20 ? 1 : 0.1;
   if (near !== cam.near) {
     cam.near = near;
     cam.updateProjectionMatrix();
   }
-  animate(ms, dt, controls.player);
+  animate(ms, Math.min(elapsed, 0.15), controls.player);
   peers(dt);
-  updateVegetation();
-  updateListener(cam, controls.target);
+  updateListener(cam, controls.target, home);
   if (ms >= next) {
     hud();
     if (planning && !pending && !document.hidden && navigator.onLine && ms >= nextRound) planVillage();
     next = ms + 85;
   }
+}
+function frame(ms) {
+  adapt(ms);
+  updateScene(ms);
   R.render(sc, cam);
   requestAnimationFrame(frame);
 }
-requestAnimationFrame(frame);
+
+const loading = byId('loading'), progress = loading.querySelector('span');
+try {
+  // Initialise hand-placed tree and masonry matrices before the first culling pass.
+  sc.updateMatrixWorld(true);
+  last = performance.now();
+  updateScene(last);
+  progress.textContent = 'Preparing the scenery…';
+  // Also warm the interior materials when starting from a distant saved viewpoint.
+  const detached = !home.interior.parent;
+  if (detached) {
+    home.interior.visible = true;
+    sc.add(home.interior);
+  }
+  await R.compileAsync(sc, cam, null, ({loaded, total}) => {
+    if (total) progress.textContent = `Preparing the scenery · ${Math.floor(100 * loaded / total)}%`;
+  });
+  if (detached) {
+    sc.remove(home.interior);
+    home.interior.visible = false;
+  }
+  progress.textContent = 'Drawing the first view…';
+  R.render(sc, cam);
+  await R.backend.device?.queue.onSubmittedWorkDone();
+  requestAnimationFrame(ms => {
+    loading.remove();
+    last = ms;
+    frame(ms);
+  });
+} catch (error) {
+  progress.textContent = 'Could not draw the village. Reload to try again.';
+  console.error(error);
+}

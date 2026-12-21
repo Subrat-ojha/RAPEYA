@@ -1,3 +1,4 @@
+import { makeRoutine } from './routines.js';
 const clamp = (v) => Math.max(0, Math.min(1, v));
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const destinations = [
@@ -12,16 +13,16 @@ const destinations = [
 
 // Search only when a step is blocked. A small local grid is enough to round a
 // building; long trips on clear lanes don't create or scan any grid at all.
-const width = 21,
-  center = 220,
-  step = 0.65;
+const width = 81,
+  center = 3280,
+  step = 0.55;
 const queue = new Int16Array(width * width),
   from = new Int16Array(width * width);
 const offsets = [1, -1, width, -width];
 function detour(a, canWalk) {
   const { pos, path } = a;
-  const X = (i) => pos.x + ((i % width) - 10) * step;
-  const Z = (i) => pos.z + (Math.floor(i / width) - 10) * step;
+  const X = (i) => pos.x + ((i % width) - 40) * step;
+  const Z = (i) => pos.z + (Math.floor(i / width) - 40) * step;
   path.length = 0;
   from.fill(-1);
   from[center] = center;
@@ -56,7 +57,13 @@ export function createCommunity(people, canWalk, random = Math.random) {
     p,
     id,
     pos: p.g.position,
+    job: p.job,
+    name: p.g.name,
+    personality: ['quiet', 'outgoing', 'curious'][id % 3],
+    routine: p.routine,
+    stalls: 0,
     action: p.bank ? 'fish' : 'idle',
+    seated: p.bank ? 1 : 0,
     partner: null,
     until: p.bank ? 4 + (id % 2) * 5 + random() * 3 : random() * 1.6,
     nextCast: 0,
@@ -140,12 +147,15 @@ export function createCommunity(people, canWalk, random = Math.random) {
     a.x = x;
     a.z = z;
     begin(a, 'walk', seconds);
+    a.progressAt = now;
+    a.remaining = distance(a.pos, a);
+    a.stalls = 0;
   }
   function pursue(a, place, action, seconds) {
     if (place && distance(a.pos, place) > 0.55) return walk(a, place.x, place.z, 9);
     begin(a, action, seconds, null, place?.face);
   }
-  function decide(a, player) {
+  function decide(a, player, sim) {
     if (a.action === 'fish') {
       a.nextCast = now + 25 + random() * 20;
       if (community.rain < 0.5 && random() < 0.68) a.catch++;
@@ -156,6 +166,33 @@ export function createCommunity(people, canWalk, random = Math.random) {
       a.happiness = clamp(a.happiness + 0.25);
     }
     if (a.intent && now >= a.intent.until) a.intent = null;
+    if (sim) {
+      const stop = a.stop;
+      const urgent = stop.action === 'sleep' || sim.rain > 0 || a.p.routine || sim.hour >= 20;
+      let place = stop.place, action = stop.action;
+      a.goal = stop.goal;
+      a.carry = stop.carry;
+      if (!urgent && a.catch && sim.shopOpen) {
+        place = a.market;
+        action = 'sell';
+        a.goal = 'Selling fish';
+      } else if (!urgent && (a.intent || a.plan)) {
+        place = a.intent || a.plan;
+        action = place.action;
+        a.carry = null;
+        a.goal = place.goal || (action === 'eat' ? 'Tea stall' : action);
+        if (distance(a.pos, place) < 0.45) a.intent = null;
+      }
+      if (distance(a.pos, place) > (action === 'fish' || a.p.routine ? 0.15 : 0.44))
+        return walk(a, place.x, place.z, 180);
+      if (!urgent && player.y < 2 && now > a.greeting && distance(a.pos, player) < 2)
+        return react(a, 'wave', 2, player);
+      if (!urgent && (action === 'eat' || action === 'watch') && a.sociable > random()) {
+        const other = locals.find(b => b !== a && b.action === action && distance(a.pos, b.pos) < 1.7);
+        if (other) return pair(a, other, 'chat');
+      }
+      return begin(a, action, action === 'sell' ? 3 : 6 + random() * 5, null, place.face);
+    }
     if (player.y < 2 && distance(a.pos, player) < 2.6 && now > a.greeting) {
       a.greeting = now + 18;
       return begin(a, 'wave', 2, null, player);
@@ -223,7 +260,8 @@ export function createCommunity(people, canWalk, random = Math.random) {
   }
   function move(a, dt, player) {
     const { pos, action, partner, path } = a;
-    if (action === 'fish') {
+    if (a.p.bank) a.seated = clamp(a.seated + (action === 'fish' ? dt : -dt) * 1.8);
+    if (action === 'fish' || action === 'sleep' || a.seated > 0) {
       a.speed = a.heading = 0;
       return;
     }
@@ -250,7 +288,7 @@ export function createCommunity(people, canWalk, random = Math.random) {
     let crowded = false;
     for (let i = 0; i <= locals.length; i++) {
       const b = locals[i];
-      if (b === a || (!b && player.y >= 2)) continue;
+      if (b === a || b?.action === 'sleep' || (!b && player.y >= 2)) continue;
       const other = b ? b.pos : player;
       let x = pos.x - other.x;
       const z = pos.z - other.z;
@@ -265,6 +303,27 @@ export function createCommunity(people, canWalk, random = Math.random) {
       dz += z * push + x * sidestep;
     }
     a.stress = clamp(a.stress + dt * (crowded ? 0.22 : -0.018));
+    if (walking) {
+      const remaining = distance(pos, a);
+      if (remaining < a.remaining - 0.25) {
+        a.remaining = remaining;
+        a.progressAt = now;
+        a.stalls = 0;
+      } else if (now - a.progressAt > 3 && now >= nextSearch) {
+        a.progressAt = now;
+        nextSearch = now + 0.06;
+        if (++a.stalls >= 3) {
+          a.intent = null;
+          a.goal = 'Taking a break';
+          const fallback = a.home && distance(pos, a.home) > 1 ? a.home : a.shelter;
+          if (fallback && distance(a, fallback) > 1 && canWalk(fallback.x, fallback.z))
+            return walk(a, fallback.x, fallback.z, 12);
+          return begin(a, 'rest', 5);
+        }
+        detour(a, (x,z) => canWalk(x,z) && !locals.some(b => b !== a && b.action !== 'sleep' &&
+          (b.pos.x-x)**2 + (b.pos.z-z)**2 < 0.34));
+      }
+    }
     if (!dx && !dz) {
       a.speed = 0;
       return;
@@ -274,7 +333,9 @@ export function createCommunity(people, canWalk, random = Math.random) {
       z = pos.z + dz * scale;
     // Even avoidance, retreat and crowd pressure must respect the NPC footprint mask.
     if (canWalk(x, z)) {
-      a.speed = Math.min(1, Math.hypot(x - pos.x, z - pos.z) / dt);
+      const travelled = Math.hypot(x - pos.x, z - pos.z);
+      a.travel += travelled;
+      a.speed = travelled / dt;
       pos.x = x;
       pos.z = z;
     } else {
@@ -284,11 +345,31 @@ export function createCommunity(people, canWalk, random = Math.random) {
         nextSearch = now + 0.06;
         a.rerouteAt = now + 0.8;
         detour(a, canWalk);
-        if (!path.length) begin(a, 'idle', 1);
+        if (!path.length) a.rerouteAt = now + 2;
       }
     }
   }
   function update(dt, day, player) {
+    const sim = typeof day === 'object' ? day : null;
+    if (sim) community.rain = sim.rain;
+    for (const a of locals) {
+      a.travel = 0;
+      if (!sim) continue;
+      a.routine ??= makeRoutine(a, canWalk);
+      const stop = a.routine(sim);
+      if (stop !== a.stop || a.plan !== a.lastPlan || sim.jumped) {
+        a.lastPlan = a.plan;
+        if (sim.jumped && stop.action === 'sleep') {
+          a.pos.x = stop.place.x;
+          a.pos.z = stop.place.z;
+          a.seated = 0;
+        }
+        if (a.partner?.partner === a) begin(a.partner, 'idle', 0);
+        a.stop = stop;
+        a.intent = null;
+        begin(a, 'idle', 0);
+      }
+    }
     // Bounded steps keep pedestrians from tunnelling through walls on slow frames.
     while (dt > 0) {
       const delta = Math.min(0.08, dt);
@@ -303,7 +384,8 @@ export function createCommunity(people, canWalk, random = Math.random) {
           if (community.rain > 0.5) pursue(a, a.shelter, 'rest', 4);
           else react(a, 'wave', 2, player);
         }
-        if (now >= a.until) decide(a, player);
+        if (now >= a.until) decide(a, player, sim);
+        a.umbrella = community.rain > 0 && a.action === 'walk';
         const action = a.action;
         const exertion = action === 'dance' || action === 'fight';
         a.energy = clamp(

@@ -2,32 +2,26 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <title>Rapeya · A night in Odisha</title>
+    <title>Rapeya · Odisha — WeedsJS</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%2311261d'/%3E%3Cpath fill='%23dbee99' d='M14 26Q12 16 6 11Q12 12 16 20Q16 10 23 5Q19 13 19 21Q22 15 28 14Q23 18 21 26Z'/%3E%3C/svg%3E">
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
+    <div id="loading" role="status">
+      <svg viewBox="0 0 80 80" aria-hidden="true">
+        <circle cx="40" cy="40" r="36" />
+        <path d="M40 59Q41 35 27 23M40 51Q34 39 18 38Q21 51 40 51M40 45Q39 22 62 19Q62 39 40 45M24 59H56"/>
+      </svg>
+      <strong>Rapeya</strong>
+      <span>Planting the village…</span>
+    </div>
     <header>
       <button id="menu" aria-label="Open village guide" title="Village guide (M)">
         <svg viewBox="0 0 24 24"><path d="M3 6l6-3 6 3 6-3v15l-6 3-6-3-6 3zM9 3v15m6-12v15" /></svg>
       </button>
-      <div><strong>Rapeya</strong><small>Subrat Ojha</small></div>
+      <div><strong>Rapeya</strong><small id="villageTime"></small></div>
     </header>
-    <nav aria-label="Player tools">
-      <button id="perspective" title="Switch camera (V)" aria-label="Switch camera">
-        <svg viewBox="0 0 24 24">
-          <path d="M3 7h4l2-3h6l2 3h4v13H3z" />
-          <circle cx="12" cy="13" r="4" />
-        </svg>
-      </button>
-      <button id="ride" title="Ride (B)" aria-label="Ride">
-        <svg viewBox="0 0 28 24">
-          <circle cx="6" cy="16" r="4" />
-          <circle cx="22" cy="16" r="4" />
-          <path d="M6 16l5-7h6l-5 7H6m6 0-4-9H5m17 9L17 5h-3m5 3h3" />
-        </svg>
-      </button>
-    </nav>
     <canvas id="radar" width="320" height="320" aria-label="Nearby roads and landmarks"></canvas>
     <div id="joystick" title="Drag to move" aria-hidden="true"><span></span></div>
     <div id="hud">
@@ -39,110 +33,237 @@
     </div>
     <output id="speed" hidden></output>
     <div id="bub"></div>
-    <dialog id="guide">
-      <form method="dialog"><button class="close" aria-label="Close">×</button></form>
-      <small>ODISHA &nbsp; / &nbsp; AFTER DARK</small>
-      <h1>Rapeya</h1>
-      <div class="row">
-        <button id="fly">Free flight (F)</button>
-        <button id="returnHome">Return to my door</button><button id="walk">Walk here</button
-        ><button id="snd">Turn on night sounds</button>
+    <dialog id="guide" aria-labelledby="guideTitle">
+      <form method="dialog"><button class="close" aria-label="Close guide">×</button></form>
+      <h1 id="guideTitle">Rapeya</h1>
+      <small>Odisha · <span id="forecast"></span></small>
+      <div id="guideTabs" role="group" aria-label="Guide sections">
+        <button data-pane="villagePane" aria-pressed="true">Village</button>
+        <button data-pane="explorePane" aria-pressed="false">Explore</button>
+        <button data-pane="fieldPanel" aria-pressed="false">WeedsJS</button>
+        <button data-pane="dayPane" aria-pressed="false">My day</button>
       </div>
-      <p id="hint">
-        Click to look freely · Esc releases the mouse · Drag to look on touch · WASD to move · ← → to
-        turn · F to fly or land · Space to rise in flight · Q to descend · Shift to run · Space to jump
-        or brake · B to ride · V for camera · E to interact · M for guide.
-      </p>
-      <h2>Explore</h2>
-      <div id="views">
-        <button data-v="map">Village map</button><button data-v="wide">Panorama</button
-        ><button data-v="home">Susama Niwas</button><button data-v="shop">Baba’s shop</button
-        ><button data-v="temple">Shiv Mandir</button><button data-v="street">Main street</button
-        ><button data-v="pond">Village pond</button><button data-v="fish">Fishing bank</button
-        ><button data-v="grill">Food stall</button><button data-v="house">Mud house</button
-        ><button data-v="basudeb">Basudeb Gadi</button><button data-v="radha">Radhakrishna</button
-        ><button data-v="north">Ratnakar Hati</button><button data-v="south">Narendra Nivas</button
-        ><button data-v="farm">Rice garden</button><button data-v="cricket">Cricket ground</button>
-      </div>
-      <p>
-        Choose a view, then walk there. Drag to orbit, scroll to zoom or double-tap a spot to centre it.
-      </p>
-      <h2>Your evening</h2>
-      <p id="inventory"></p>
-      <div class="options">
-        <label
-          >Garage<select id="vehicle">
-            <option value="bike">Motorbike</option>
-            <option value="cycle">Bicycle</option>
-            <option value="scooter">Scooter</option>
-            <option value="auto">Auto-rickshaw</option>
-            <option value="tractor">Tractor</option>
-          </select></label
-        ><label
-          >Shirt<select id="outfit">
-            <option value="blue">Indigo</option>
-            <option value="rust">Rust</option>
-            <option value="green">Jade</option>
-          </select></label
-        >
-        <label
-          >Weather<select id="weather">
-            <option value="clear">Clear</option>
-            <option value="auto">Changing</option>
-            <option value="rain">Monsoon</option>
-            <option value="storm">Thunderstorm</option>
-            <option value="mist">Winter mist</option>
-          </select></label
-        >
-        <label
-          >Celebration<select id="festival">
-            <option value="off">Ordinary night</option>
-            <option value="diwali">Diwali</option>
-            <option value="raja">Raja</option>
-            <option value="durga">Durga Puja</option>
-            <option value="wedding">Wedding</option>
-          </select></label
-        >
-      </div>
-      <details>
-        <summary>Villager decisions</summary>
+      <section id="villagePane">
+        <div id="movement">
+          <button id="walk">Walk here</button>
+          <button id="returnHome">Return home</button>
+          <button id="fly">Free flight (F)</button>
+          <button id="perspective">Camera (V)</button>
+          <button id="ride">Ride (B)</button>
+          <button id="snd" aria-pressed="false">Turn on village sounds</button>
+        </div>
+        <div class="options">
+          <label class="volume">Village volume
+            <input id="volume" type="range" min="0" max="100" value="65">
+          </label>
+          <label>Village clock
+            <select id="jumpTime">
+              <option value="" disabled selected>Jump to…</option>
+              <option value="5">5 am · Dawn</option>
+              <option value="7">7 am · Shop opens</option>
+              <option value="9">9 am · School</option>
+              <option value="12">Noon · Lunch</option>
+              <option value="15">3 pm · Work</option>
+              <option value="16">4 pm · School ends, cricket</option>
+              <option value="18">6 pm · Aarti</option>
+              <option value="18.25">6:15 pm · Sunset</option>
+              <option value="19">7 pm · Tea</option>
+              <option value="20">8 pm · Dinner and TV</option>
+              <option value="23">11 pm · Night</option>
+            </select>
+          </label>
+          <label>Weather
+            <select id="weather">
+              <option value="auto">Seasonal</option>
+              <option value="clear">Clear</option>
+              <option value="cloud">Overcast</option>
+              <option value="light">Light rain</option>
+              <option value="rain">Rain</option>
+              <option value="storm">Thunderstorm</option>
+              <option value="mist">Mist</option>
+              <option value="summer">Dry heat</option>
+              <option value="after">After rain</option>
+            </select>
+          </label>
+          <label>Season
+            <select id="season" aria-label="Growing season">
+              <option value="auto">Seasonal cycle</option>
+              <option value="spring">Spring</option>
+              <option value="summer">Summer</option>
+              <option value="monsoon">Monsoon</option>
+              <option value="autumn">Autumn</option>
+              <option value="winter">Winter</option>
+            </select>
+          </label>
+        </div>
+        <details id="roster">
+          <summary>Village routines</summary>
+          <p>One village hour takes 45 seconds. Residents leave at different times and change plans with the weather.</p>
+          <p id="residents"></p>
+        </details>
+        <details>
+          <summary>Controls</summary>
+          <p id="hint">
+            Drag to look around · WASD to move · ← → to
+            turn · F to fly or land · Space to rise in flight · Q to descend · Shift to run · Space to jump
+            or brake · B to ride · V for camera · E to interact · M for guide.
+          </p>
+        </details>
+        <details>
+          <summary>Things to do</summary>
+          <p>Walk along the west side of the cricket pitch to mow. Pick produce behind Susama Niwas and share it at family meals. Visit the field rows to harvest. Automatic seasons advance each village day.</p>
+          <p>
+            From the front door, Maa’s room is on the left, the kitchen and family room are at the back,
+            and Satyabrata’s room is on the right beyond the stairs and basin. To reach the roof,
+            climb the dark steps, turn around on the landing and follow the copper steps up.
+            Press E or tap Open terrace door to step outside.
+            Talk to Baba at the
+            shop from 7 am to 8 pm, buy seeds on the right and sell produce on the left. Plant rice across the road, bat at
+            the cricket pitch, fish on the bank, or feed the dog and cow. Walk up to villagers to meet
+            them.
+          </p>
+          <p>
+            On touch screens, use the stick to move and drag the scene to look. Double-tap to jump. On
+            wheels steer left or right, pull back to brake and reverse. Your vehicle parks when you
+            dismount.
+          </p>
+        </details>
+        <details>
+          <summary>Explore together</summary>
+          <section id="multiplayer">
+            <p>Opt in to share avatar movements only. Each visitor keeps their own local story.</p>
+            <div class="row">
+              <button id="host">Create room</button
+              ><input id="code" maxlength="12" placeholder="Room code" aria-label="Room code" /><button
+                id="join"
+              >
+                Join</button
+              ><button id="leave" hidden>Leave</button>
+            </div>
+            <p id="roomStatus" role="status"></p>
+          </section>
+        </details>
+      </section>
+      <section id="explorePane" hidden>
+        <div id="views">
+          <button data-v="map">Village map</button><button data-v="wide">Panorama</button
+          ><button data-v="home">Susama Niwas</button><button data-v="shop">Baba’s shop</button
+          ><button data-v="driveway">Home parking</button
+          ><button data-v="hall">Living room</button><button data-v="entry">Stair hall</button
+          ><button data-v="roof">Roof terrace</button><button data-v="neighbourhood">Home area map</button
+          ><button data-v="family">Family room</button><button data-v="satya">Satyabrata’s room</button
+          ><button data-v="maa">Maa’s room</button><button data-v="cooking">Kitchen</button
+          ><button data-v="bath">Basin &amp; bathroom</button><button data-v="school">School</button
+          ><button data-v="temple">Shiv Mandir</button><button data-v="street">Main street</button
+          ><button data-v="pond">Village pond</button><button data-v="fish">Fishing bank</button
+          ><button data-v="grill">Food stall</button><button data-v="house">Mud house</button
+          ><button data-v="radha">Radhakrishna Mandir</button><button data-v="gramadebati">Gramadebati Temple</button
+          ><button data-v="basudeb">Basudeb Gadi</button><button data-v="padmabati">Padmabati Niwas</button
+          ><button data-v="north">Ratnakar Hati</button><button data-v="south">Narendra Nivas</button
+          ><button data-v="farm">Rice garden</button><button data-v="cricket">Cricket ground</button>
+          <button data-v="shore">Pond bank</button><button data-v="lotus">Lotus &amp; lilies</button>
+          <button data-v="kitchen">Kitchen garden</button><button data-v="crops">Sunflowers &amp; cane</button>
+          <button data-v="paddy">Rice fields</button><button data-v="lawn">Cricket meadow</button>
+          <button data-v="arch">Rose arch</button><button data-v="trail">Fern trail</button>
+          <button data-v="banyan">Banyan grove</button><button data-v="creeper">Wall climbers</button>
+        </div>
         <p>
-          OpenCode Go plans for the village every 30 seconds while this tab is visible. Each round uses
-          one request with fictional roles, activities, needs and weather. Local decisions continue
-          between rounds.
+          Choose a view, then walk there. Drag to orbit, scroll to zoom or double-tap a spot to centre it.
         </p>
-        <button id="plan">Pause AI planning</button>
-        <p id="planStatus" role="status"></p>
-      </details>
-      <details>
-        <summary>Things to do</summary>
-        <p>
-          Satya works in the hall. Walk left for Deba’s family, right for your room. Talk to Baba at the
-          shop, buy seeds on the right and sell produce on the left. Plant rice across the road, bat at
-          the cricket pitch, fish on the bank, or feed the dog and cow. Walk up to villagers to meet
-          them.
-        </p>
-        <p>
-          On touch screens, use the stick to move and drag the scene to look. Double-tap to jump. On
-          wheels steer left or right, pull back to brake and reverse. Your vehicle parks when you
-          dismount.
-        </p>
-      </details>
-      <details>
-        <summary>Explore together</summary>
-        <section id="multiplayer">
-          <p>Opt in to share avatar movements only. Each visitor keeps their own local story.</p>
-          <div class="row">
-            <button id="host">Create room</button
-            ><input id="code" maxlength="12" placeholder="Room code" aria-label="Room code" /><button
-              id="join"
-            >
-              Join</button
-            ><button id="leave" hidden>Leave</button>
-          </div>
-          <p id="roomStatus" role="status"></p>
-        </section>
-      </details>
+      </section>
+      <section id="fieldPanel" aria-label="WeedsJS field settings" hidden>
+        <div class="row"><h2>Field settings</h2><button id="resetField">Reset</button></div>
+        <div class="row" id="fieldTabs">
+          <button data-pane="world" aria-pressed="true">World</button>
+          <button data-pane="growth">Growth</button>
+          <button data-pane="scatter">Scatter</button>
+          <button data-pane="wind">Wind</button>
+          <button data-pane="surface">Surface</button>
+        </div>
+        <div id="world">
+          <label>Season<select id="fieldSeason"></select></label>
+          <label>Weather<select id="fieldWeather"></select></label>
+          <label>Clock<select id="clockRate">
+            <option value="0">Hold time</option><option value="1" selected>Normal</option>
+            <option value="6">6× faster</option><option value="30">30× faster</option>
+          </select></label>
+          <label>Graphics<select id="graphics">
+            <option value="auto">Adaptive</option><option value="eco">Performance</option>
+            <option value="detail">Detail</option>
+          </select></label>
+          <small id="frameRate"></small>
+        </div>
+        <div id="growth" hidden>
+          <div class="row"><button id="cutAll">Mow meadow</button><button id="cutStrip">Mow strip</button><button id="regrow">Regrow</button></div>
+        </div>
+        <div id="scatter" hidden>
+          <label>Grass<select id="grassStyle"><option value="meadow">Meadow</option><option value="painterly">Painterly</option><option value="lawn">Short lawn</option></select></label>
+          <label>Field rows<select id="rows"><option value="auto">Seasonal</option><option value="regular">Regular</option><option value="broadcast">Broadcast</option><option value="tramlines">Wheel tracks</option><option value="storm">Storm damage</option></select></label>
+        </div>
+        <div id="wind" hidden>
+          <label><input type="checkbox" id="shelter"> Shelter west of the shop</label>
+        </div>
+        <div id="surface" hidden>
+          <label>Inspect<select id="inspect"><option value="">Shaded</option><option value="wind">Wind · pigment · contact</option><option value="surface">Wetness · drought · maturity</option><option value="normals">Normals</option></select></label>
+          <p>Slide fully left to follow weather and season.</p>
+        </div>
+        <details><summary>WeedsJS · MIT license</summary><p id="weedsLicense"></p></details>
+        <details><summary>Scenery credits</summary>
+          <p>Trees generated with <a href="https://github.com/SamG-Coder/ProcThreeTree">TreeGen Studio</a> by SamG-Coder and contributors.
+          Rock and wire fence: <a href="https://github.com/kayquer/nature-countryside-low-poly-3d-models">Kayquer</a> (CC0).
+          Sky inspired by <a href="https://assetmaker-nine.vercel.app/day-night-sky">Facet</a>.</p>
+          <p>Original Odia dialogue synthesized with Meta AI’s
+          <a href="https://huggingface.co/facebook/mms-tts-ory">MMS-TTS Odia</a>
+          (<a href="https://creativecommons.org/licenses/by-nc/4.0/">CC BY-NC 4.0</a> model).
+          Voices adjusted for pace and pitch.</p>
+        </details>
+      </section>
+      <section id="dayPane" hidden>
+        <h2>Subrat Ojha · Your day</h2>
+        <p id="inventory"></p>
+        <div class="options">
+          <label
+            >Garage<select id="vehicle">
+              <option value="bike">Motorbike</option>
+              <option value="cycle">Bicycle</option>
+              <option value="scooter">Scooter</option>
+              <option value="auto">Auto-rickshaw</option>
+              <option value="tractor">Tractor</option>
+            </select></label
+          ><label
+            >Shirt<select id="outfit">
+              <option value="blue">Indigo</option>
+              <option value="rust">Rust</option>
+              <option value="green">Jade</option>
+            </select></label
+          >
+          <label
+            >Celebration<select id="festival">
+              <option value="auto">Weekly haat · every 7 days from day 1, 7 am–5 pm</option>
+              <option value="off">Ordinary day</option>
+              <option value="diwali">Diwali</option>
+              <option value="raja">Raja Parba</option>
+              <option value="rath">Rath Yatra</option>
+              <option value="kumar">Kumar Purnima</option>
+              <option value="market">Haat · market now</option>
+              <option value="harvest">Paddy harvest</option>
+              <option value="durga">Durga Puja</option>
+              <option value="wedding">Wedding</option>
+            </select></label
+          >
+        </div>
+        <button id="visitEvent" data-v="event" hidden>Visit celebration</button>
+        <details>
+          <summary>Villager decisions</summary>
+          <p>
+            OpenCode Go plans for the village every 30 seconds while this tab is visible. Each round uses
+            one request with fictional roles, activities, needs and weather. Local decisions continue
+            between rounds.
+          </p>
+          <button id="plan">Pause AI planning</button>
+          <p id="planStatus" role="status"></p>
+        </details>
+      </section>
     </dialog>
     <dialog id="chat">
       <form method="dialog"><button class="close" aria-label="Close chat">×</button></form>

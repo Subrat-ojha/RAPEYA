@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { world } from './geography.js';
+import { radha, world } from './geography.js';
 
 const lane = (...pixels) => pixels.map(([u, v]) => world(u, v));
 
@@ -49,21 +49,15 @@ export const roads = [
     [365, 423],
     [362, 441],
   ),
-  lane(
-    [363, 408],
-    [360, 393],
-    [375, 366],
-    [390, 359],
-    [424, 338],
-    [452, 327],
-    [469, 330],
-    [499, 362],
-    [542, 390],
-    [558, 408],
-  ),
+  // The lane passes south of Basudeb Gadi and Padmabati Niwas.
+  [
+    ...lane([363, 408], [360, 393], [375, 366], [390, 359]),
+    [34, 70], [24, 69], [15, 70], [0, 70],
+    ...lane([542, 390], [558, 408]),
+  ],
 
   // Basudeb Gadi Mandira, Ratnakar Hati and the northern bend.
-  lane(
+  [[15, 70], ...lane(
     [469, 330],
     [484, 304],
     [502, 278],
@@ -78,9 +72,8 @@ export const roads = [
     [451, 70],
     [436, 43],
     [429, 9],
-  ),
-  lane(
-    [424, 338],
+  )],
+  [[34, 70], [35, 75], ...lane(
     [398, 326],
     [387, 313],
     [397, 286],
@@ -90,7 +83,7 @@ export const roads = [
     [456, 232],
     [489, 245],
     [512, 254],
-  ),
+  )],
   lane([456, 232], [459, 210], [467, 192], [492, 198], [513, 205], [530, 215]),
   lane(
     [530, 215],
@@ -109,8 +102,14 @@ export const roads = [
     [858, 163],
   ),
 
-  // Radhakrishna Mandir and the eastern loop.
-  [[-25, 6.6], ...lane([518, 531], [530, 505], [542, 481], [544, 452], [555, 429], [558, 408])],
+  // Eastern loop.
+  [
+    [-25, 6.6], ...lane([518, 531], [530, 505]),
+    [-30, 32.5], [-24, 36], [-24, 42], [-26.4, 46], [-26.4, 55],
+    ...lane([555, 429], [558, 408]),
+  ],
+  // Follow the bank to the Radhakrishna forecourt.
+  [[5, 9.4], [3.5, 16], [3.45, 22], [5.65, 25.6], [9, 27.6], [radha[0], radha[1] - 4.7]],
   lane(
     [558, 408],
     [586, 375],
@@ -122,8 +121,7 @@ export const roads = [
     [655, 511],
     [649, 536],
   ),
-  lane(
-    [542, 481],
+  [[-30, 32.5], ...lane(
     [561, 495],
     [581, 515],
     [609, 530],
@@ -133,7 +131,7 @@ export const roads = [
     [597, 586],
     [581, 591],
     [575, 611],
-  ),
+  )],
 
   // Narendra Nivas and the southern cross-village lane.
   [
@@ -193,6 +191,22 @@ function dust() {
     g.fillStyle = random() < 0.5 ? '#f6d69a35' : '#2b221a38';
     g.fillRect(random() * 256, random() * 512, size, size * (0.6 + random()));
   }
+  // Wheel ruts and loose grit are baked into the road, not drawn as extra meshes.
+  for (let y = 0; y < 512; y++) {
+    const bend = 3 * Math.sin(y * Math.PI / 128) + Math.sin(y * Math.PI / 32);
+    for (const x of [78,178]) {
+      const centre = x + bend + random()*2;
+      const width = 10 + random()*6;
+      g.fillStyle = '#321e1226';
+      g.fillRect(centre-width/2,y,width,1);
+      g.fillStyle = '#f9dfae32';
+      g.fillRect(centre+width/2,y,2+random()*3,1);
+    }
+    for (let i=0;i<22;i++) {
+      g.fillStyle = random() < .45 ? '#37271749' : '#fee3b43d';
+      g.fillRect(random()*256,y,random()*2,1);
+    }
+  }
   // Ragged, tileable margins let the ground show through the shoulders.
   for (let y = 0; y < 512; y++) {
     const a = (y * Math.PI) / 256;
@@ -200,8 +214,9 @@ function dust() {
     g.clearRect(256, y, -6 - 4 * Math.cos(5 * a) - random() * 7, 1);
   }
   const map = new T.CanvasTexture(canvas);
-  map.encoding = T.sRGBEncoding;
+  map.colorSpace = T.SRGBColorSpace;
   map.wrapT = T.RepeatWrapping;
+  map.anisotropy = 4;
   return map;
 }
 
@@ -248,4 +263,5 @@ export function addRoads({ sc, roads }) {
   const lanes = new T.Mesh(g, new T.MeshStandardMaterial({ map: dust(), roughness: 1, alphaTest: 0.5 }));
   lanes.receiveShadow = true;
   sc.add(lanes);
+  return lanes.material;
 }

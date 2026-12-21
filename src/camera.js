@@ -1,6 +1,7 @@
 import * as T from 'three';
-import { mapCenter, basudeb, radha, north, south } from './geography.js';
+import { mapCenter, basudeb, radha, gramadebati, padmabati, neighbourhood, northAngle, shiv, north, south } from './geography.js';
 import { createRide, vehicles } from './ride.js';
+import { drivewayX, roofHeight, upperFloor } from './housePlan.js';
 import { load, save, preference } from './save.js';
 export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
   // camera: simple orbit with idle drift
@@ -19,30 +20,15 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     cam.lookAt(tgt);
   }
   const ptr = new Map();
-  const canvas = R.domElement;
-  let clickStart;
   function turn(dx, dy) {
     if (player.riding) look -= dx * 0.005;
     else yaw -= dx * 0.005;
     pitch = cl(pitch - dy * 0.004, -1.45, 1.45);
   }
-  canvas.addEventListener('mousemove', (e) => {
-    if (document.pointerLockElement === canvas) turn(e.movementX, e.movementY);
-  });
-  canvas.addEventListener('click', (e) => {
-    if (!walking || !clickStart || document.pointerLockElement || !canvas.requestPointerLock) return;
-    if (Math.hypot(e.clientX - clickStart.x, e.clientY - clickStart.y) > 5) return;
-    canvas.requestPointerLock()?.catch(() => notify('Drag to look around.'));
-  });
-  document.addEventListener('pointerlockchange', () => {
-    if (document.pointerLockElement === canvas) notify('Mouse look · Esc releases the cursor');
-    else resetInput();
-  });
   let pd = 0;
   const cl = (v, a, b) => Math.min(b, Math.max(a, v));
   R.domElement.addEventListener('pointerdown', (e) => {
-    if (document.pointerLockElement || (walking && ptr.size)) return;
-    clickStart = e.pointerType === 'mouse' ? { x: e.clientX, y: e.clientY } : null;
+    if (walking && ptr.size) return;
     tw = null;
     if (!walking) dn = { t: performance.now(), x: e.clientX, y: e.clientY };
     R.domElement.setPointerCapture(e.pointerId);
@@ -110,20 +96,45 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     map: [mapCenter[0], 0, mapCenter[1], Math.PI + 0.358, 0.001, 310],
     street: [0, 1.3, 6.8, -0.18, 1.32, 9],
     basudeb: [basudeb[0], 3, basudeb[1], 3.34, 1.22, 22],
-    radha: [radha[0], 3, radha[1], 3.34, 1.22, 18],
+    radha: [radha[0], 5, radha[1], 3.26, 1.52, 16],
+    gramadebati: [gramadebati[0], 2.8, gramadebati[1] - 1, 2.96, 1.38, 12],
+    padmabati: [padmabati[0], 2, padmabati[1], 3.45, 1.35, 14],
+    neighbourhood: [neighbourhood[0], 0, neighbourhood[1], northAngle, .001, 135],
     north: [north[0], 3, north[1], 3.34, 1.12, 27],
     south: [south[0], 3, south[1], 0.15, 1.12, 24],
     shop: [0, 1.9, 1.5, 0.08, 1.45, 7.5],
     grill: [-10.5, 1, 5.2, 0.55, 1.38, 6.5],
-    home: [12, 1.9, 2, -0.25, 1.42, 15],
-    temple: [47, 4.5, 29, -1.3, 1.45, 19],
+    home: [home.origin, 1.9, 2, -.25, 1.42, 16],
+    driveway: [drivewayX, .85, 1.4, .12, 1.28, 6.35],
+    hall: [home.origin + .25, 1.68, -3.36, .04, 1.42, 4.95],
+    school: [-18.7, 1.72, 45, 2.2, 1.38, 6.4],
+    family: [home.origin + .58, 1.5, -7.18, -.93, 1.31, 3.26],
+    satya: [home.origin + 5.15, 1.46, -6.87, -.33, 1.32, 4.06],
+    maa: [home.origin - 5.75, 1.35, .36, 2.11, 1.29, 3.03],
+    cooking: [home.origin - 4.2, 1.64, -8.74, -.52, 1.4, 3.76],
+    bath: [home.origin + 5.14, 1.62, -.63, -1.64, 1.44, 3.36],
+    entry: [home.origin + 3.85, 1.94, 1.46, -2.12, 1.53, 3.56],
+    roof: [home.origin, 4.15, 1.5, .54, .86, 10],
+    temple: [shiv[0], 4.5, shiv[1], -1.3, 1.45, 19],
     pond: [21, 0, 23, 0.1, 0.8, 34],
+    shore: [10, 1.4, 5.5, .24, 1.54, 10.6],
+    lotus: [21,.22,14.45,-1.156,1.215,3.44],
+    kitchen: [11.7,.62,-14,1.13,1.12,5.5],
+    crops: [54,1.24,-6,-2.415,1.46,6],
+    paddy: [-95,.56,-90,.42,1.29,6.5],
+    lawn: [-6.5,.33,17,-1.4,1.37,3],
+    arch: [40.75,1.4,29,-Math.PI/2,1.52,3.75],
+    trail: [2,1.05,25,2.897,1.49,6.2],
+    banyan: [52,1.4,37,-2.147,1.53,4.78],
+    creeper: [-20,1.7,2,0,1.5,4],
   };
   let tw = null;
   function go(k) {
     const v = VIEWS[k];
     if (k === 'map')
       v[5] = Math.min(850, Math.max(153, 204 / cam.aspect) / Math.tan((cam.fov * Math.PI) / 360));
+    if (k === 'neighbourhood')
+      v[5] = Math.max(70, 92 / cam.aspect) / Math.tan((cam.fov * Math.PI) / 360);
     lastIn = performance.now();
     tw = { s: performance.now(), f: [tgt.x, tgt.y, tgt.z, az, pol, rad], v };
   }
@@ -144,9 +155,14 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
       az0 = az;
     }
   }
-  document.querySelectorAll('#views button[data-v]').forEach((b) => {
+  document.querySelectorAll('button[data-v]').forEach((b) => {
     b.onclick = () => {
       if (walking) setWalking(false);
+      if (b.id === 'visitEvent') {
+        const kind = document.getElementById('festival').value;
+        VIEWS.event = kind === 'harvest' ? [46,1,-6,.45,1.1,9] :
+          kind === 'diwali' ? VIEWS.home : [-13,kind === 'rath' ? 2.35 : 1.5,15.5,3.28,1.32,10];
+      }
       go(b.dataset.v);
     };
   });
@@ -232,21 +248,18 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
   }
   window.addEventListener('blur', resetInput);
   document.addEventListener('visibilitychange', resetInput);
-  document.addEventListener('focusin', (e) => {
-    if (walking && e.target instanceof HTMLInputElement) resetInput();
-  });
 
   const ride = createRide(sc),
     rideBtn = document.querySelector('#ride'),
     cameraBtn = document.querySelector('#perspective'),
     speedometer = document.querySelector('#speed');
-  const player = { x: 12, z: 3.8, yaw: 0, speed: 0, riding: false, vehicle: 'bike' };
+  const player = { x: home.origin, z: 3.8, yaw: 0, speed: 0, riding: false, vehicle: 'bike' };
   let third = false,
     look = 0,
     throttle = 0,
     height = 0,
     jumpSpeed = 0;
-  let parking = load('park', [12, 9.5, -Math.PI / 2]);
+  let parking = load('park', [home.origin, 9.5, -Math.PI / 2]);
   if (
     !Array.isArray(parking) ||
     !parking.every(Number.isFinite) ||
@@ -254,7 +267,7 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     !canWalk(parking[0], parking[1]) ||
     home.floor(parking[0], parking[1])
   )
-    parking = [12, 9.5, -Math.PI / 2];
+    parking = [home.origin, 9.5, -Math.PI / 2];
   ride.vehicle.position.set(parking[0], 0, parking[1]);
   ride.vehicle.rotation.y = parking[2];
   preference('outfit', ride.dress);
@@ -281,6 +294,7 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     throttle = look = 0;
     third = false;
     rideBtn.setAttribute('aria-pressed', 'false');
+    rideBtn.textContent = 'Ride (B)';
     speedometer.hidden = true;
     resetInput();
   }
@@ -291,13 +305,13 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
       return;
     }
     if (!walking) setWalking(true);
-    if (home.inside(tgt.x, tgt.z)) return notify('Step outside to ride.');
+    if (player.level || home.inside(tgt.x, tgt.z)) return notify('Step outside to ride.');
     const parked = ride.vehicle.position;
     let x = parked.x,
       z = parked.z,
       angle = ride.vehicle.rotation.y;
     if (home.floor(tgt.x, tgt.z)) {
-      x = 12;
+      x = home.origin;
       z = 9.5;
       angle = -Math.PI / 2;
     } else if (Math.hypot(tgt.x - x, tgt.z - z) > 9) {
@@ -312,6 +326,7 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     pitch = look = height = jumpSpeed = 0;
     player.riding = third = true;
     rideBtn.setAttribute('aria-pressed', 'true');
+    rideBtn.textContent = 'Park (B)';
     speedometer.hidden = false;
     notify('W accelerate · A / D steer · S reverse · Space brake · B park');
   }
@@ -331,10 +346,20 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     lastIn = performance.now();
     az0 = az;
     walkButton.textContent = walking ? 'Orbit view' : walkLabel;
+    document.body.classList.toggle('walking',walking);
     third = false;
     jumpSpeed = height = look = 0;
+    player.level = 0;
     if (walking) {
       orbitTarget.copy(tgt);
+      if (tgt.y >= roofHeight && upperFloor(tgt.x - home.origin, tgt.z, roofHeight) === 3.75) {
+        player.level = 3.75;
+        tgt.y = player.level + .65;
+        yaw = Math.PI;
+        pitch = -.08;
+        cam.rotation.set(pitch, yaw, 0, 'YXZ');
+        return;
+      }
       tgt.set(0, 0.65, 9.5);
       yaw = pitch = 0;
       if (rad < 40)
@@ -368,11 +393,14 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
       ride.update(player, 0, 0, 0, false, false, false);
       notify('Free flight · Look and move · Space up · Q down · F land');
     } else {
-      if (!canWalk(tgt.x, tgt.z)) {
+      const landing = upperFloor(tgt.x - home.origin, tgt.z, tgt.y - .65, home.terraceOpen());
+      if (landing == null && !canWalk(tgt.x, tgt.z)) {
         tgt.copy(takeoff);
         notify('Landing blocked · Back at takeoff');
+      } else {
+        player.level = landing ?? 0;
       }
-      tgt.y = home.floor(tgt.x, tgt.z) + 0.65;
+      tgt.y = (player.level || home.floor(tgt.x, tgt.z)) + .65;
       pitch = 0;
     }
     flyButton.textContent = flying ? 'Land here (F)' : 'Free flight (F)';
@@ -383,7 +411,8 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     if (!walking) setWalking(true);
     if (player.riding) park();
     resetInput();
-    tgt.set(12, 1.25, 3.8);
+    tgt.set(home.origin, 1.25, 3.8);
+    player.level = 0;
     third = false;
     yaw = look = height = jumpSpeed = 0;
     pitch = -0.12;
@@ -404,12 +433,10 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
   rideBtn.onclick = mount;
   R.domElement.addEventListener('dblclick', jump);
   document.addEventListener('focusin', () => {
-    if (document.querySelector('dialog[open]')) {
-      if (document.pointerLockElement) document.exitPointerLock();
-      resetInput();
-    }
+    if (document.querySelector('dialog[open]') || document.activeElement.closest('#fieldPanel')) resetInput();
   });
   window.addEventListener('keydown', (e) => {
+    if (e.target.matches?.('select,input')) return;
     if (e.altKey || e.metaKey || document.querySelector('dialog[open]')) return;
     if (e.ctrlKey) return;
     if (flying && e.code === 'KeyQ') keys.add(e.code);
@@ -467,6 +494,15 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     }
     return true;
   }
+  function walkTo(x, z) {
+    const next = upperFloor(x - home.origin, z, player.level, home.terraceOpen());
+    if (next === null || (next === undefined && !canWalk(x, z))) return;
+    const level = next ?? 0;
+    if (Math.abs((level || .6) - (player.level || .6)) > .21) return;
+    tgt.x = x;
+    tgt.z = z;
+    player.level = level;
+  }
   function stepWalk(dt) {
     const k = 1 - Math.exp(-16 * dt);
     const x0 = tgt.x,
@@ -521,17 +557,24 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
         c = Math.cos(yaw);
       const dx = (velocity.x * c + velocity.y * s) * dt,
         dz = (velocity.y * c - velocity.x * s) * dt;
-      if (dx && canWalk(tgt.x + dx, tgt.z)) tgt.x += dx;
-      if (dz && canWalk(tgt.x, tgt.z + dz)) tgt.z += dz;
+      const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / .14));
+      for (let i = 0; i < steps; i++) {
+        if (dx) walkTo(tgt.x + dx / steps, tgt.z);
+        if (dz) walkTo(tgt.x, tgt.z + dz / steps);
+      }
       jumpSpeed -= 9.81 * dt;
       height = Math.max(0, height + jumpSpeed * dt);
       if (!height) jumpSpeed = 0;
     }
-    const floor = home.floor(tgt.x, tgt.z) + height;
+    const floor = (player.level || home.floor(tgt.x, tgt.z)) + height;
     tgt.y += (floor + 0.65 - tgt.y) * k;
     const distance = Math.hypot(tgt.x - x0, tgt.z - z0);
     const chase = third && !home.inside(tgt.x, tgt.z) && !home.floor(tgt.x, tgt.z);
-    Object.assign(player, { x: tgt.x, z: tgt.z, yaw, speed: dt ? distance / dt : 0 });
+    player.x = tgt.x;
+    player.z = tgt.z;
+    player.yaw = yaw;
+    player.speed = dt ? distance / dt : 0;
+    player.groundTravel = height > 0 || player.riding ? 0 : distance;
     const heading = yaw + look;
     cam.rotation.set(pitch - (chase ? 0.28 : 0), heading, 0, 'YXZ');
     cam.position.copy(tgt);
@@ -560,15 +603,21 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
       if (document.querySelector('dialog[open]')) throttle = 0;
       return stepWalk(dt);
     }
-    if (ms - lastIn > 4000 && !ptr.size && pol > 0.1)
+    // Close views can swing through the gate or a wall.
+    if (ms - lastIn > 4000 && !ptr.size && pol > 0.1 && rad > 4 && !home.inside(cam.position.x, cam.position.z))
       az = az0 + Math.sin((ms - lastIn - 4000) * 0.00012) * 0.3;
     else az0 = az;
     stepTw(ms);
     if (lastIn === 0 && rad > 46.05) rad += (46 - rad) * Math.min(1, dt * 1.1);
     place();
   }
-  setWalking(true);
-  returnHome();
+  const [x,y,z,angle,polar,distance] = VIEWS.shore;
+  tgt.set(x,y,z);
+  az = az0 = angle;
+  pol = polar;
+  rad = distance;
+  lastIn = performance.now();
+  place();
   return {
     target: tgt,
     update,

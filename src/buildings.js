@@ -14,7 +14,9 @@ export function addDetails({ sc, BL, HG, TG, HX, HZ, cy, M, mesh, ctex }) {
     signs = [-1, 1];
   // Reuse a unit box until the village batch folds the trim into its static meshes.
   const unit = new T.BoxGeometry();
-  function box(w, h, d, mat, x, y, z, parent) {
+  const facades = [];
+  let target = sc;
+  function box(w, h, d, mat, x, y, z, parent = target) {
     const o = mesh(unit, mat, x, y, z, parent);
     o.scale.set(w, h, d);
     return o;
@@ -121,6 +123,20 @@ export function addDetails({ sc, BL, HG, TG, HX, HZ, cy, M, mesh, ctex }) {
     part.updateMatrix();
     walls.setMatrixAt(i, part.matrix);
     walls.setColorAt(i, tint.setHex(wc));
+    if (type === 1) {
+      part.position.y = h;
+      for (let j = 0; j < 4; j++) {
+        part.rotation.y = (j * Math.PI) / 2;
+        part.scale.set(j % 2 ? d : w, h / 2, j % 2 ? w : d);
+        part.updateMatrix();
+        roofs.setMatrixAt(roof, part.matrix);
+        roofs.setColorAt(roof++, tint.setHex(rc));
+      }
+    }
+    facades.push({x, z, build: group => decorate(group,x,z,w,d,h,type,i)});
+  });
+  function decorate(group,x,z,w,d,h,type,i) {
+    target = group;
     const f = z > 9.5 ? -1 : 1,
       front = face(x, z + (f * d) / 2, f);
     const trim = type === 2 ? rust : [lime, plank, turquoise, stone][i % 4];
@@ -131,7 +147,7 @@ export function addDetails({ sc, BL, HG, TG, HX, HZ, cy, M, mesh, ctex }) {
     front(1.4, 0.12, 0.44, stone, 0, 0.06, 0.21);
     for (const s of signs) {
       grille(front, s * w * 0.3, h * 0.55, 0.9, 0.9, trim, false);
-      const side = face(x + (s * w) / 2, z, s, sc, true);
+      const side = face(x + (s * w) / 2, z, s, group, true);
       if (d > 6) {
         for (const t of signs) grille(side, t * d * 0.25, h * 0.54, 1.1, 1, trim);
       } else grille(side, 0, h * 0.54, 1, 0.9, trim);
@@ -140,22 +156,14 @@ export function addDetails({ sc, BL, HG, TG, HX, HZ, cy, M, mesh, ctex }) {
     }
     grille(face(x, z - (f * d) / 2, -f), 0, h * 0.54, 1.2, 0.95, trim);
     if (type === 1) {
-      part.position.y = h;
-      for (let j = 0; j < 4; j++) {
-        part.rotation.y = (j * Math.PI) / 2;
-        part.scale.set(j % 2 ? d : w, h / 2, j % 2 ? w : d);
-        part.updateMatrix();
-        roofs.setMatrixAt(roof, part.matrix);
-        roofs.setColorAt(roof++, tint.setHex(rc));
-      }
       box(w * 2 * e, 0.13, d * 2 * e, timber, x, h - 0.065, z);
     } else if (type === 2) {
       for (let k = 0; k < 5; k++) {
         const scale = 0.7 * (1 - k * 0.14);
         box(w * scale + 0.18, 0.09, d * scale + 0.18, rust, x, h + 0.46 + k * 0.5, z);
       }
-      cy(0.15, 0.43, 0.2, brass, x, h + 3.27, z, sc, 12);
-      cy(0.02, 0.11, 0.46, brass, x, h + 3.6, z);
+      cy(0.15, 0.43, 0.2, brass, x, h + 3.27, z, group, 12);
+      cy(0.02, 0.11, 0.46, brass, x, h + 3.6, z, group);
       for (const s of signs) front(0.9, 0.12, 0.28, clay, s * 0.31, 2.16, 0.14).rotation.z = -s * 0.49;
     } else {
       for (const s of signs) {
@@ -173,12 +181,13 @@ export function addDetails({ sc, BL, HG, TG, HX, HZ, cy, M, mesh, ctex }) {
       } else if (i % 2 === 0) {
         const tx = x + w * 0.27,
           tz = z - f * d * 0.22;
-        cy(0.62, 0.62, 1.15, iron, tx, h + 0.775, tz, sc, 12);
-        for (const dy of [0.35, 0.82, 1.27]) cy(0.65, 0.65, 0.06, stone, tx, h + dy, tz, sc, 12);
-        cy(0.3, 0.5, 0.14, iron, tx, h + 1.42, tz, sc, 12);
+        cy(0.62, 0.62, 1.15, iron, tx, h + 0.775, tz, group, 12);
+        for (const dy of [0.35, 0.82, 1.27]) cy(0.65, 0.65, 0.06, stone, tx, h + dy, tz, group, 12);
+        cy(0.3, 0.5, 0.14, iron, tx, h + 1.42, tz, group, 12);
       }
     }
-  });
+    target = sc;
+  }
 
   // Sankarsan: Mangalore tiles, raised ridge, exposed bargeboards and panelled counter.
   const shopTile = M(0xb04e29, { map: tiles, bumpMap: tiles, bumpScale: 0.035 });
@@ -271,15 +280,15 @@ export function addDetails({ sc, BL, HG, TG, HX, HZ, cy, M, mesh, ctex }) {
   entry(face(HX, HZ + 1.1, 1), -0.3, 0.35, 1, 1.8, lime);
 
   // Susama Niwas: veranda joinery, stair nosings, rainwater pipe and gate piers.
-  grille(face(0, 0.3, 1, HG), -0.6, 4.5, 1, 0.9, turquoise, false);
-  grille(face(0, 2.2, 1, HG), 6.7, 1.85, 1, 0.8, lime);
+  grille(face(0, 2.34, 1, HG), 4.33, 4.92, 1, .9, turquoise, false);
+  grille(face(0, 2.2, 1, HG), 8.5, 1.85, 1, .8, lime);
   for (const s of signs) {
-    grille(face(s * 5.4, 0, s, HG, true), -1.85, 1.9, 1.2, 1, turquoise);
-    grille(face(0, -3.4, -1, HG), s * 3.6, 1.9, 1.2, 1, turquoise);
+    grille(face(s * 7.4, 0, s, HG, true), -6.5, 1.9, 1.2, 1, turquoise);
+    grille(face(0, -9.4, -1, HG), s * 3.6, 1.9, 1.2, 1, turquoise);
     for (const t of signs) box(0.1, 1.19, 0.13, timber, s * 3.6 + t * 0.67, 1.95, 2.46, HG);
     box(1.64, 0.08, 0.29, lime, s * 3.6, 1.31, 2.52, HG);
     for (const y of [0.76, 3.31]) box(0.69, 0.23, 0.69, lime, s * 1.75, y, 3.5, HG);
-    for (const x of [1.62, 5.86]) {
+    for (const x of [1.62, 7.25]) {
       box(0.34, 1.16, 0.36, turquoise, s * x, 0.58, 6.4, HG);
       box(0.45, 0.1, 0.47, lime, s * x, 1.19, 6.4, HG);
     }
@@ -287,7 +296,7 @@ export function addDetails({ sc, BL, HG, TG, HX, HZ, cy, M, mesh, ctex }) {
   for (let i = 0; i < 4; i++) box(2.82, 0.04, 0.09, lime, 0, 0.47 - i * 0.12, 4.68 + i * 0.4, HG);
   for (const y of [3.77, 4.1, 4.48]) cy(0.52, 0.52, 0.05, stone, 4.6, y, -2, HG, 16);
   cy(0.24, 0.35, 0.1, stone, 4.6, 4.6, -2, HG, 16);
-  cy(0.055, 0.055, 3.45, lime, -5.49, 1.73, 2.35, HG);
+  cy(.055, .055, 3.45, lime, -7.49, 1.73, 2.35, HG);
 
   // Rapeya Shiv Mandir: stepped pidha porch, corner shrines and lotus reliefs.
   for (let k = 0; k < 4; k++) {
@@ -331,4 +340,5 @@ export function addDetails({ sc, BL, HG, TG, HX, HZ, cy, M, mesh, ctex }) {
   cy(0.018, 0.018, 0.26, timber, 0, 2.57, 4.79, TG);
   cy(0.065, 0.15, 0.18, brass, 0, 2.37, 4.79, TG, 12);
   cy(0.045, 0.045, 0.08, brass, 0, 2.25, 4.79, TG);
+  return facades;
 }

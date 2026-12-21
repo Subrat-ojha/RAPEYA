@@ -40,7 +40,7 @@ function configure(server) {
     } catch {
       return finish(400);
     }
-    const roles = ['farmer', 'teacher', 'fisher', 'tailor'];
+    const roles = ['farmer', 'teacher', 'fisher', 'tailor', 'student', 'vendor'];
     const planning = Array.isArray(body?.villagers);
     const criteria = {
       dance: 'Dance for fun or celebrate',
@@ -106,7 +106,7 @@ function configure(server) {
         payload = {
           model: planning ? 'gemini-decision-1' : 'jev-1.14',
           state: planning
-            ? `Village at night. Weather: ${body.raining ? 'rain' : 'clear'}.`
+            ? `Village in Odisha. Weather: ${body.raining ? 'rain' : 'dry'}.`
             : body.message,
           questions,
         };
@@ -120,8 +120,8 @@ function configure(server) {
             {
               role: 'system',
               content: planning
-                ? `Plan a lively village evening. Rows are role, current action, energy, hunger, stress (0-10), fish to sell. Choose independently considering weather and needs. Prefer continue for a pending sale. Respond only in JSON with "choices": one string per row in order from ${options.join(', ')}.`
-                : `You are a fictional ${body.role} in a village at night. Reply in character in two short sentences. Never request private information. Return JSON with "answer" and your next physical "choice" from chat, dance, wave, rest, tea, shelter.`,
+                ? `Plan life in a village in Odisha. Rows are role, current action, energy, hunger, stress (0-10), fish to sell. Choose independently considering weather and needs. Prefer continue for work, school, sleep or a pending sale. Respond only in JSON with "choices": one string per row in order from ${options.join(', ')}.`
+                : `You are a fictional ${body.role} in an Odisha village. Reply in character in two short sentences. Never request private information. Return JSON with "answer" and your next physical "choice" from chat, dance, wave, rest, tea, shelter.`,
             },
             {
               role: 'user',
@@ -178,6 +178,10 @@ function configure(server) {
   });
 }
 export default defineConfig({
+  server: { allowedHosts: ['.trycloudflare.com'] },
+  preview: { allowedHosts: ['.trycloudflare.com'] },
+  build: { target: 'esnext' },
+  optimizeDeps: { exclude: ['weedsjs', 'three/addons/loaders/KTX2Loader.js'] },
   plugins: [
     viteSingleFile(),
     { name: 'village-local', configureServer: configure, configurePreviewServer: configure },
