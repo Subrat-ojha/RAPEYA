@@ -615,8 +615,8 @@ export function createGrass(options={}){
     boundsDirty=true
     for(const tile of active.values())if(tile.accepted)updateBounds(tile)
   }
-  let disposed=false, lastX, lastY, lastZ, lastShort
-  function update(camera,time,wind=.65,contact=null,debug=false){
+  let disposed=false, lastX, lastY, lastZ, lastShort, lastDensity
+  function update(camera,time,wind=.65,contact=null,debug=false,farDensity=1){
     if(disposed)return
     const eye=state.update(camera,time,wind,contact,debug)
     if(!profile.growthNode&&u.growth.value===0&&u.cut.value===0){
@@ -625,7 +625,8 @@ export function createGrass(options={}){
       return
     }
     const short=(!lawn||profile.shortRange)&&!profile.growthNode&&u.growth.value<=.26
-    const still=eye.x===lastX&&eye.y===lastY&&eye.z===lastZ&&lastShort===short
+    const still=eye.x===lastX&&eye.y===lastY&&eye.z===lastZ&&lastShort===short&&farDensity===lastDensity
+    lastDensity=farDensity
     if(wide){
       clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse).multiply(group.matrixWorld)
       if(still&&!boundsDirty&&clip.equals(previous))return
@@ -662,6 +663,8 @@ export function createGrass(options={}){
         if(buffer.array[mid*stride+9]>d)lo=mid+1
         else hi=mid
       }
+      // Thin the existing ranked prefix without rebuilding tiles or changing nearby roots.
+      if(farDensity<1)lo=Math.round(lo*(1-(1-farDensity)*T.MathUtils.smoothstep(d,3,7)))
       g.instanceCount=lo
       mesh.visible=lo>0
       // The same cropped index range fills a freshly mown pasture up

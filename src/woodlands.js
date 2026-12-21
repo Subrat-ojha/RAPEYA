@@ -2,6 +2,7 @@ import * as T from 'three/webgpu';
 import { attribute, positionLocal, sin, uniform, vec3 } from 'three/tsl';
 import { createBiome, createWildPlant, random } from 'weedsjs';
 import { models } from './rendering.js';
+import { detail as quality } from './quality.js';
 import groveUrl from './assets/grove.glb?url&inline';
 import { radha } from './geography.js';
 
@@ -321,16 +322,18 @@ export default function woodlands({ scene, camera, wind, contacts, mobile, groun
   }
   const last = point(Infinity, 0, 0), rotation = new T.Quaternion();
   const frustum = new T.Frustum(), clip = new T.Matrix4(), crown = new T.Sphere();
-  let projectionScale = 0;
+  let projectionScale = 0, lastRange;
   function stream() {
     const eye = camera.position, scale = camera.projectionMatrix.elements[0];
-    if (last.distanceToSquared(eye) < 1 && rotation.angleTo(camera.quaternion) < .04 && scale === projectionScale) return;
+    if (lastRange === quality.range && last.distanceToSquared(eye) < 1 && rotation.angleTo(camera.quaternion) < .04 && scale === projectionScale) return;
+    lastRange = quality.range;
     last.copy(eye);
     rotation.copy(camera.quaternion);
     projectionScale = scale;
     clip.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
     frustum.setFromProjectionMatrix(clip,camera.coordinateSystem);
-    const detail = (mobile ? 16 : 24) ** 2, horizon = (Math.max(1, eye.y / 24) * (mobile ? 105 : 145)) ** 2;
+    const detail = (lastRange * (mobile ? 16 : 24)) ** 2;
+    const horizon = (Math.max(lastRange, eye.y / 24) * (mobile ? 105 : 145)) ** 2;
     for (const { sites, near, far, hidden, meshes } of batches) {
       for (const mesh of meshes) mesh.count = 0;
       for (const site of sites) {

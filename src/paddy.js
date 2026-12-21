@@ -4,6 +4,7 @@ import {
   createCrop, createHopYard, createMixedField, createUnderstory, createVineyard, createWildflowers, cropProfiles, random,
 } from 'weedsjs';
 import { settings } from './fieldPanel.js';
+import { detail } from './quality.js';
 
 const crops = [
   'maize', 'mustard', 'wheat', 'pea', 'barley', 'sunflower', 'millet', 'sugarcane', 'soybean',
@@ -263,7 +264,7 @@ export default function paddy({ parcels, bag, record, addField, mobile, contacts
         const u = dx * c - dz * s, v = dx * s + dz * c;
         for (const tile of pieces.tiles) {
           const { stalks, heads } = tile;
-          stalks.visible = home ? !!plantedAt : (u - tile.x) ** 2 + (v - tile.z) ** 2 < (distance + 5) ** 2;
+          stalks.visible = home ? !!plantedAt : (u - tile.x) ** 2 + (v - tile.z) ** 2 < (distance * detail.range + 5) ** 2;
           stalks.scale.y = Math.max(.14, growth);
           if (heads) {
             heads.visible = stalks.visible && age > .62;

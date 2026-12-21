@@ -24,5 +24,17 @@ export function movement(player) {
     if (!Number.isFinite(player.level) || player.level < 0 || player.level > 3.75) return;
     pose.level = player.level;
   }
+  const { swimming, swimY, swimPitch, wadeY } = player;
+  if (swimming !== undefined && typeof swimming !== 'boolean') return;
+  if (swimming) {
+    if (riding || pose.level || !Number.isFinite(swimY) || swimY < -5 || swimY > 0.35 ||
+        !Number.isFinite(swimPitch) || Math.abs(swimPitch) > 1.2) return;
+    pose.swimming = true;
+    pose.swimY = swimY;
+    pose.swimPitch = swimPitch;
+  } else if (wadeY !== undefined && wadeY !== 0) {
+    if (riding || pose.level || !Number.isFinite(wadeY) || wadeY < -5 || wadeY > 0) return;
+    pose.wadeY = wadeY;
+  }
   return pose;
 }

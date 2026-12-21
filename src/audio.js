@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { homeX } from './housePlan.js';
+import { waterLevel } from './pond.js';
 import { shiv, radha, gramadebati, basudeb } from './geography.js';
 import { load, save } from './save.js';
 import stepsUrl from './assets/steps.mp3';
@@ -373,9 +374,10 @@ export function updateSound(player, sim, power, nearRoad) {
   if (t >= S.refresh) {
     S.refresh = t + 0.055;
     S.outside.gain.setTargetAtTime((1 - rain * .6) * (inside ? .32 : 1), t, .25);
-    S.muffle.frequency.setTargetAtTime(inside ? 950 : 18000, t, .16);
+    const diving = player?.swimming && player.swimY < waterLevel(sim.wet);
+    S.muffle.frequency.setTargetAtTime(diving ? 380 : inside ? 950 : 18000, t, .16);
     const breeze = Math.min(.18, sim.wind * .085);
-    S.wind.gain.setTargetAtTime(inside ? breeze * 0.16 : breeze, t, 0.2);
+    S.wind.gain.setTargetAtTime(diving ? .12 + .04 * player.speed : inside ? breeze * 0.16 : breeze, t, 0.2);
     S.rain.gain.setTargetAtTime(rain * (inside ? 0.007 : 0.049), t, 0.12);
     S.roof.gain.setTargetAtTime(rain * (inside ? 0.16 : 0.08), t, 0.12);
     S.cooking = hour >= 6 && hour < 9 || hour >= 11 && hour < 13 || hour >= 18 && hour < 21;

@@ -1,6 +1,8 @@
 import { R, cam, sc, adapt } from './rendering.js';
 import { animate, pickable, canWalk, home, activities, lanes } from './village.js';
 import { createControls } from './camera.js';
+import { bank, breathSeconds, waterLevel } from './swim.js';
+import { sim } from './clock.js';
 import { updateListener } from './audio.js';
 import { connectRooms } from './rooms.js';
 import { shiv, radha, gramadebati, basudeb, padmabati } from './geography.js';
@@ -22,11 +24,11 @@ const controls = createControls(R, cam, pickable, canWalk, home, sc, notify);
 const peers = connectRooms(sc, controls, home);
 byId('menu').onclick = () => guide.showModal();
 guide.addEventListener('click', (e) => {
-  if (e.target.matches('[data-v],#walk,#returnHome,#fly,#perspective,#ride')) guide.close();
+  if (e.target.matches('[data-v],#walk,#returnHome,#swim,#fly,#perspective,#ride')) guide.close();
 });
 function action() {
   const p = controls.player;
-  if (!p || p.riding) return null;
+  if (!p || p.riding || p.swimming || p.wadeY !== undefined) return null;
   if (p.level) return home.action(p.x, p.z, p.level);
   return activities.baba(p) ?? home.action(p.x, p.z) ??
     (home.inside(p.x, p.z) ? null : activities.planting.action(p) ?? activities.action(p));
@@ -156,6 +158,10 @@ let radarX, radarZ, radarYaw;
 function hud() {
   const a = action(),
     p = controls.player;
+  if (p?.swimming) {
+    const depth = Math.max(0, waterLevel(sim.wet) - p.swimY);
+    byId('depth').textContent = `${depth.toFixed(1)} m · ${p.recovering ? 'Catching breath' : `Air ${Math.ceil(100 * p.air / breathSeconds)}%`}`;
+  }
   interact.hidden = !a;
   ask.hidden = !a?.role || location.protocol === 'file:';
   const label = interact.querySelector('span');
@@ -174,7 +180,7 @@ function hud() {
   ctx.translate(-p.x, -p.z);
   ctx.fillStyle = '#295775';
   ctx.beginPath();
-  ctx.ellipse(21, 23, 9, 10, 0, 0, Math.PI * 2);
+  for (const [x,z] of bank) ctx.lineTo(x,z);
   ctx.fill();
   ctx.strokeStyle = '#928674';
   ctx.lineWidth = 2;

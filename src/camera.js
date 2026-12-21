@@ -3,6 +3,8 @@ import { mapCenter, basudeb, radha, gramadebati, padmabati, neighbourhood, north
 import { createRide, vehicles } from './ride.js';
 import { drivewayX, roofHeight, upperFloor } from './housePlan.js';
 import { load, save, preference } from './save.js';
+import { sim } from './clock.js';
+import { bedAt, inPond, leaveWater, swim, waterLevel } from './swim.js';
 export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
   // camera: simple orbit with idle drift
   let az = 0.12,
@@ -239,6 +241,7 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     thumb.style.translate = '';
   }
   function resetInput() {
+    diveHeld = riseHeld = false;
     ptr.clear();
     pd = 0;
     dn = lt = null;
@@ -254,6 +257,21 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     cameraBtn = document.querySelector('#perspective'),
     speedometer = document.querySelector('#speed');
   const player = { x: home.origin, z: 3.8, yaw: 0, speed: 0, riding: false, vehicle: 'bike' };
+  const swimPanel = document.querySelector('#swimPanel');
+  const current = document.querySelector('#current');
+  let diveHeld = false, riseHeld = false;
+  leaveWater(player);
+  for (const button of swimPanel.querySelectorAll('button')) {
+    function hold(active) {
+      if (button.id === 'dive') diveHeld = active;
+      else riseHeld = active;
+    }
+    button.onpointerdown = e => {
+      button.setPointerCapture(e.pointerId);
+      hold(true);
+    };
+    button.onlostpointercapture = () => hold(false);
+  }
   let third = false,
     look = 0,
     throttle = 0,
@@ -305,6 +323,7 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
       return;
     }
     if (!walking) setWalking(true);
+    if (inPond(tgt.x, tgt.z)) return notify('Swim back to shore before riding.');
     if (player.level || home.inside(tgt.x, tgt.z)) return notify('Step outside to ride.');
     const parked = ride.vehicle.position;
     let x = parked.x,
@@ -342,6 +361,8 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     if (player.riding) park();
     resetInput();
     walking = enabled;
+    leaveWater(player);
+    swimPanel.hidden = true;
     tw = null;
     lastIn = performance.now();
     az0 = az;
@@ -389,12 +410,15 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     third = false;
     jumpSpeed = height = 0;
     if (flying) {
+      leaveWater(player);
+      swimPanel.hidden = true;
       takeoff.copy(tgt);
+      tgt.y = Math.max(.65, tgt.y);
       ride.update(player, 0, 0, 0, false, false, false);
       notify('Free flight · Look and move · Space up · Q down · F land');
     } else {
       const landing = upperFloor(tgt.x - home.origin, tgt.z, tgt.y - .65, home.terraceOpen());
-      if (landing == null && !canWalk(tgt.x, tgt.z)) {
+      if (landing == null && !canWalk(tgt.x, tgt.z) && !inPond(tgt.x, tgt.z)) {
         tgt.copy(takeoff);
         notify('Landing blocked · Back at takeoff');
       } else {
@@ -411,6 +435,8 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     if (!walking) setWalking(true);
     if (player.riding) park();
     resetInput();
+    leaveWater(player);
+    swimPanel.hidden = true;
     tgt.set(home.origin, 1.25, 3.8);
     player.level = 0;
     third = false;
@@ -425,9 +451,15 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     third = !third;
   }
   function jump() {
-    if (walking && !player.riding && !height && !home.inside(tgt.x, tgt.z)) jumpSpeed = 3.5;
+    if (walking && !player.riding && !height && !inPond(tgt.x, tgt.z) && !home.inside(tgt.x, tgt.z)) jumpSpeed = 3.5;
   }
   document.querySelector('#returnHome').onclick = returnHome;
+  document.querySelector('#swim').onclick = () => {
+    returnHome();
+    tgt.set(19, -.75, 17.2);
+    yaw = Math.PI;
+    pitch = -.16;
+  };
   walkButton.onclick = () => setWalking(!walking);
   cameraBtn.onclick = perspective;
   rideBtn.onclick = mount;
@@ -439,7 +471,7 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     if (e.target.matches?.('select,input')) return;
     if (e.altKey || e.metaKey || document.querySelector('dialog[open]')) return;
     if (e.ctrlKey) return;
-    if (flying && e.code === 'KeyQ') keys.add(e.code);
+    if (walking && e.code === 'KeyQ') keys.add(e.code);
     if (e.code === 'KeyF' && !e.repeat) return toggleFlight();
     if (e.code === 'KeyB' && !e.repeat) return mount();
     if (e.code === 'KeyV' && !e.repeat) return perspective();
@@ -496,7 +528,7 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
   }
   function walkTo(x, z) {
     const next = upperFloor(x - home.origin, z, player.level, home.terraceOpen());
-    if (next === null || (next === undefined && !canWalk(x, z))) return;
+    if (next === null || (next === undefined && !canWalk(x, z) && !inPond(x, z))) return;
     const level = next ?? 0;
     if (Math.abs((level || .6) - (player.level || .6)) > .21) return;
     tgt.x = x;
@@ -552,10 +584,16 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
       if (speedometer.textContent !== speed) speedometer.textContent = speed;
     } else {
       const run = keys.has('ShiftLeft') || keys.has('ShiftRight') || stick.length() > 0.88;
-      velocity.lerp(input.clampLength(0, 1).multiplyScalar(run ? 5 : 2.6), k);
+      const wet = player.swimming || player.wadeY !== undefined;
+      const speed = player.swimming ? (run ? 2.05 : 1.35) : wet ? 1.7 : run ? 5 : 2.6;
+      input.clampLength(0, 1);
+      const forward = -input.y;
+      if (player.swimming) input.y *= Math.cos(pitch);
+      velocity.lerp(input.multiplyScalar(speed), wet ? 1 - Math.exp(-4 * dt) : k);
       const s = Math.sin(yaw),
         c = Math.cos(yaw);
-      const dx = (velocity.x * c + velocity.y * s) * dt,
+      const drift = player.swimming ? .055 * current.valueAsNumber : 0;
+      const dx = (velocity.x * c + velocity.y * s + drift) * dt,
         dz = (velocity.y * c - velocity.x * s) * dt;
       const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / .14));
       for (let i = 0; i < steps; i++) {
@@ -565,16 +603,28 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
       jumpSpeed -= 9.81 * dt;
       height = Math.max(0, height + jumpSpeed * dt);
       if (!height) jumpSpeed = 0;
+      if (inPond(tgt.x, tgt.z)) {
+        height = jumpSpeed = 0;
+        const wasSwimming = player.swimming;
+        const vertical = Number(brake || riseHeld) - Number(keys.has('KeyQ') || diveHeld);
+        swim(player, bedAt(tgt.x, tgt.z), waterLevel(sim.wet), dt, vertical, forward, pitch);
+        if (!wasSwimming && player.swimming) notify('Swim · Q to dive · Space to rise · V for camera');
+        if (wasSwimming !== player.swimming) swimPanel.hidden = !player.swimming;
+      } else if (wet) {
+        leaveWater(player);
+        swimPanel.hidden = true;
+      }
     }
-    const floor = (player.level || home.floor(tgt.x, tgt.z)) + height;
-    tgt.y += (floor + 0.65 - tgt.y) * k;
+    const floor = player.wadeY ?? ((player.level || home.floor(tgt.x, tgt.z)) + height);
+    if (player.swimming) tgt.y = player.swimY - 1;
+    else tgt.y += (floor + 0.65 - tgt.y) * k;
     const distance = Math.hypot(tgt.x - x0, tgt.z - z0);
     const chase = third && !home.inside(tgt.x, tgt.z) && !home.floor(tgt.x, tgt.z);
     player.x = tgt.x;
     player.z = tgt.z;
     player.yaw = yaw;
     player.speed = dt ? distance / dt : 0;
-    player.groundTravel = height > 0 || player.riding ? 0 : distance;
+    player.groundTravel = height > 0 || player.riding || player.swimming || player.wadeY !== undefined ? 0 : distance;
     const heading = yaw + look;
     cam.rotation.set(pitch - (chase ? 0.28 : 0), heading, 0, 'YXZ');
     cam.position.copy(tgt);
@@ -584,8 +634,15 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
       for (let d = 0.2; d <= range; d += 0.2) {
         const x = tgt.x + Math.sin(heading) * d,
           z = tgt.z + Math.cos(heading) * d;
-        if (!canWalk(x, z)) break;
-        cam.position.set(x, tgt.y + 1 + d * 0.25, z);
+        if (player.swimming) {
+          const surface = waterLevel(sim.wet);
+          const y = Math.min(player.swimY + d * .25, player.swimY < surface ? surface - .12 : Infinity);
+          if (!inPond(x,z) || y < bedAt(x,z) + .3) break;
+          cam.position.set(x, y, z);
+        } else {
+          if (!canWalk(x, z) && !inPond(x, z)) break;
+          cam.position.set(x, tgt.y + 1 + d * 0.25, z);
+        }
       }
     }
     ride.update(
@@ -595,7 +652,7 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
       input.x,
       brake,
       height > 0,
-      chase && cam.position.distanceToSquared(tgt) > 1.36,
+      chase && cam.position.distanceToSquared(tgt) > (player.swimming ? 4 : 1.36),
     );
   }
   function update(ms, dt) {

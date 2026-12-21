@@ -25,27 +25,8 @@ import { createShop } from './shop.js';
 import { shifts } from './shifts.js';
 import { createAtmosphere } from './atmosphere.js';
 import { createCrowd } from './crowd.js';
-const PP = [
-  [38.9, 25.7],
-  [33.7, 30.9],
-  [28.2, 36.9],
-  [23.2, 34.5],
-  [18.4, 29],
-  [12.5, 25],
-  [5.8, 22.6],
-  [6, 17.6],
-  [10.8, 13.8],
-  [18.9, 13.3],
-  [27, 12.4],
-  [33, 13.3],
-  [31.8, 18.5],
-  [35.3, 22.4],
-];
-const inPond = (x, z) =>
-  PP.reduce((c, a, i) => {
-    const b = PP[(i + 1) % PP.length];
-    return a[1] > z !== b[1] > z && x < ((b[0] - a[0]) * (z - a[1])) / (b[1] - a[1]) + a[0] ? !c : c;
-  }, false);
+import { bank as PP, inPond, waterLevel } from './swim.js';
+import { createReef } from './reef.js';
 const BL = [
   [30.9, 42.3, 11, 8, 3.6, 12167562, 9274740, 0],
   [-8.8, 52.2, 6, 11, 3.4, 9078416, 3880256, 1],
@@ -1752,6 +1733,7 @@ function traffic(dt, player) {
 // CC0: Microsoft / Frank Galligan, Khronos Lantern; surfaces from Poly Haven.
 const porch = new T.Group();
 const lastEye = new T.Vector3(Infinity,0,0);
+let pendingTrim = false;
 const rigid = new Set();
 const teaDrinkers = P.filter(p => p.cup);
 const view = new T.Frustum(), clip = new T.Matrix4(), bounds = new T.Sphere();
@@ -1795,25 +1777,38 @@ function streamDetails(eye) {
     home.interior.visible = true;
     HG.add(home.interior);
   }
-  if (lastEye.distanceToSquared(eye) < 1) return;
+  if (!pendingTrim && lastEye.distanceToSquared(eye) < 1) return;
   lastEye.copy(eye);
+  // A teleport can reveal many houses. Build only the nearest missing facade this frame.
+  let nearest, closest = 56**2;
+  pendingTrim = false;
   for (const site of facades) {
     const d = (eye.x-site.x)**2 + (eye.z-site.z)**2 + eye.y**2;
     if (d > 64**2) site.group?.removeFromParent();
     else if (d < 56**2 && !site.group?.parent) {
-      if (!site.group) {
-        site.group = new T.Group();
-        site.group.name = 'Facade trim';
-        site.build(site.group);
-        batch(site.group, rigid);
-        site.group.traverse(o => {
-          o.updateMatrix();
-          o.matrixAutoUpdate = false;
-          if (o.isMesh && !o.material.map) o.static = true;
-        });
+      if (site.group) sc.add(site.group);
+      else {
+        if (nearest) pendingTrim = true;
+        if (d < closest) {
+          nearest = site;
+          closest = d;
+        }
       }
-      sc.add(site.group);
     }
+  }
+  if (nearest) {
+    const group = nearest.group = new T.Group();
+    group.name = 'Facade trim';
+    nearest.build(group);
+    // Each house already has its own culling bounds; don't split trim across grid cells.
+    batch(group, rigid, Infinity);
+    group.traverse(o => {
+      o.updateMatrix();
+      o.matrixAutoUpdate = false;
+      if (o.isMesh && !o.material.map && !o.receiveShadow) o.static = true;
+    });
+    sc.add(group);
+    if (!pendingTrim) moonL.shadow.needsUpdate = true;
   }
   if (rangeSq < 25**2 && !porch.parent) sc.add(porch);
   if (rangeSq > 30**2) porch.removeFromParent();
@@ -1847,6 +1842,44 @@ const talk = [
   bub = document.getElementById('bub'),
   v3 = new T.Vector3();
 const slow = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.4 : 1;
+const skyBackground = sc.background;
+const deepWater = new T.Color();
+const current = document.getElementById('current');
+const wake = [ring(), ring()];
+let reef;
+function pondView(t, dt, player) {
+  const surface = waterLevel(sim.wet);
+  const submerged = player?.swimming && cam.position.y < surface;
+  for (let i = 0; i < wake.length; i++) {
+    const ripple = wake[i];
+    if (!player?.swimming || submerged) {
+      ripple.visible = false;
+      continue;
+    }
+    const phase = (t + i * .5) % 1;
+    if (!ripple.visible || phase < ripple.userData.phase) {
+      ripple.position.set(player.x, surface + .009, player.z);
+    }
+    ripple.visible = true;
+    ripple.userData.phase = phase;
+    ripple.scale.setScalar(.23 + phase * .67);
+    ripple.material.opacity = (.12 + Math.min(.22, player.speed * .14)) * (1-phase);
+  }
+  cam.layers.set(submerged ? 2 : 0);
+  sc.background = submerged ? deepWater : skyBackground;
+  if (!submerged) return;
+  if (!reef) {
+    const fill = new T.HemisphereLight(0xcffaff, 0x49847e, 1.8);
+    fill.layers.set(2);
+    sc.add(fill);
+    reef = createReef(sc);
+  }
+  deepWater.setHex(0x217d83).multiplyScalar(.22 + .78 * sim.daylight);
+  sc.fog.color.copy(deepWater);
+  sc.fog.density = .105;
+  reef(t, dt, sim, current.valueAsNumber);
+}
+
 export function animate(ms, dt, player) {
   const t = (ms / 1000) * slow;
   tick(dt);
@@ -1995,4 +2028,5 @@ export function animate(ms, dt, player) {
   } else bub.style.opacity = 0;
   life(t, power);
   activities.update(t, dt);
+  pondView(t, dt, player);
 }

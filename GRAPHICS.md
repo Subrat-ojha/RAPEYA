@@ -2,6 +2,8 @@
 
 [Three.js r187 and vendored WeedsJS](package.json) · [WeedsJS 0.24.1](vendor/weedsjs/package.json). These are source-based recommendations, not measured speedups.
 
+Under **WeedsJS → World → Graphics**, choose **Performance** for lighter shadows and fewer distant plants, **Balanced (adaptive)** to lower detail during sustained slow frames, or **Ultra** for full detail at a fixed resolution scale. Distant walkers update their poses less often without pausing their routines.
+
 ## Keep the image sharp
 
 - **Resize once per quality change.** Keep the [drawing-buffer pixel cap](https://threejs.org/manual/pages/responsive.html). With the canvas sized by CSS, use `R.setDrawingBufferSize(width, height, ratio)` instead of `setPixelRatio` followed by `setSize`: changing the ratio already resizes the canvas in [r187’s CanvasTarget](https://github.com/mrdoob/three.js/blob/r187/src/renderers/common/CanvasTarget.js#L130-L215). Skip unchanged dimensions. A 0.85 linear scale draws about 72% of the pixels, not 85%.

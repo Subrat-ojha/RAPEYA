@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import { settings } from './fieldPanel.js';
+import { detail, selectDetail } from './quality.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js';
@@ -29,6 +30,7 @@ let quality = 1, mode = settings.graphics, slowSamples = 0,
   sampleStart = 0,
   frames = 0;
 function rs() {
+  selectDetail(mode, quality);
   const budget = mode === 'eco' ? 810000 : mode === 'detail' ? 2073600 : 1440000;
   const ratio = Math.min(devicePixelRatio, 1.5, Math.sqrt(budget/(innerWidth*innerHeight))) * quality;
   if (R.domElement.width !== Math.floor(innerWidth*ratio) || R.domElement.height !== Math.floor(innerHeight*ratio))
@@ -58,10 +60,12 @@ export function adapt(ms) {
   frames = 0;
   if (mode === 'detail') return;
   // A single shader compile during a camera jump shouldn't blur a stationary scene.
-  slowSamples = frameTime > 31 ? slowSamples + 1 : 0;
+  const slow = frameTime > (mode === 'eco' ? 19 : 22);
+  slowSamples = slow ? Math.max(0, slowSamples) + 1 :
+    frameTime < 17.5 ? Math.min(0, slowSamples) - 1 : 0;
   const floor = mode === 'eco' ? .55 : .67;
   const next = slowSamples >= 2 ? Math.max(floor,quality-.12) :
-    frameTime < 23 ? Math.min(1,quality+.08) : quality;
+    slowSamples <= -4 ? Math.min(1,quality+.08) : quality;
   if (next !== quality) {
     quality = next;
     slowSamples = 0;
@@ -71,7 +75,7 @@ export function adapt(ms) {
 addEventListener('resize', rs);
 rs();
 document.addEventListener('visibilitychange', () => {
-  sampleStart = frames = 0;
+  sampleStart = frames = slowSamples = 0;
 });
 export function trackShadows(light) {
   const { shadow, target } = light;
@@ -85,8 +89,9 @@ export function trackShadows(light) {
     cam.getWorldDirection(focus);
     focus.multiplyScalar(Math.min(90, cam.position.y / Math.max(0.3, -focus.y))).add(cam.position);
     focus.set(Math.round(focus.x / 20) * 20, 0, Math.round(focus.z / 20) * 20);
-    if (!target.position.equals(focus) || lastDirection.distanceToSquared(direction) > 0.00004 ||
-        canopy !== lastCanopy) {
+    if (shadow.mapSize.x !== detail.shadow || !target.position.equals(focus) ||
+        lastDirection.distanceToSquared(direction) > detail.sunStep || canopy !== lastCanopy) {
+      shadow.mapSize.setScalar(detail.shadow);
       lastDirection.copy(direction);
       lastCanopy = canopy;
       target.position.copy(focus);
@@ -97,7 +102,7 @@ export function trackShadows(light) {
 }
 let lastCanopy;
 // Merge rigid parts in parent space, preserving moving joints and local culling.
-export function batch(parent, moving) {
+export function batch(parent, moving, cellSize = 12) {
   const groups = new Map();
   for (const o of parent.children) {
     if (o.children.length) batch(o, moving);
@@ -115,8 +120,8 @@ export function batch(parent, moving) {
     )
       continue;
     const key = [
-      Math.round(o.position.x / 12),
-      Math.round(o.position.z / 12),
+      Math.round(o.position.x / cellSize),
+      Math.round(o.position.z / cellSize),
       m.map || m.bumpMap ? m.id : '',
       m.flatShading,
       m.roughness,
@@ -181,7 +186,8 @@ export function batch(parent, moving) {
     merged.receiveShadow = first.receiveShadow;
     // Parts were baked in parent space. Their parent may still animate.
     merged.matrixAutoUpdate = false;
-    merged.static = parent === sc && !textured;
+    // Static bindings would keep the old WebGPU depth texture after a shadow resize.
+    merged.static = parent === sc && !textured && !merged.receiveShadow;
     parent.add(merged);
   }
 }

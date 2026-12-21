@@ -212,6 +212,25 @@ kbd {
   box-shadow: 0 3px 20px #0005, inset 0 0 0 12px #ffffff0d;
   border-radius: 50%;
 }
+#swimPanel {
+  position: fixed;
+  z-index: 1;
+  right: max(14px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  padding: 9px;
+  background: #042c38cf;
+  border: 1px solid var(--edge);
+  border-radius: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+#depth {grid-column: 1 / -1; font-size: 13px}
+#swimPanel button {touch-action: none; background: #1b666e; border-radius: 8px}
+#swimPanel button:active {background: #14404b}
+body:has(#swimPanel:not([hidden])) #hud {bottom: 155px}
 #joystick span {
   position: absolute;
   inset: 35px;
@@ -294,7 +313,7 @@ dialog input {flex:1;user-select:text;accent-color:var(--accent)}
 #views {grid-template-columns:repeat(4,minmax(0,1fr))}
 .options {margin:20px 0;gap:12px}
 .options .volume {display:flex;align-items:center;gap:12px;grid-column:1/-1}
-#volume {padding:0;min-height:28px}
+#volume,#current {padding:0;min-height:28px}
 details {border-top:1px solid var(--edge)}
 summary {display:flex;align-items:center;justify-content:space-between;padding:13px 0;font-size:14px;list-style:none}
 summary::-webkit-details-marker {display:none}

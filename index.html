@@ -32,6 +32,11 @@
       </div>
     </div>
     <output id="speed" hidden></output>
+    <div id="swimPanel" hidden>
+      <span id="depth"></span>
+      <button id="dive"><kbd>Q</kbd>Dive</button>
+      <button id="rise"><kbd>Space</kbd>Rise</button>
+    </div>
     <div id="bub"></div>
     <dialog id="guide" aria-labelledby="guideTitle">
       <form method="dialog"><button class="close" aria-label="Close guide">×</button></form>
@@ -47,12 +52,14 @@
         <div id="movement">
           <button id="walk">Walk here</button>
           <button id="returnHome">Return home</button>
+          <button id="swim">Swim in pond</button>
           <button id="fly">Free flight (F)</button>
           <button id="perspective">Camera (V)</button>
           <button id="ride">Ride (B)</button>
           <button id="snd" aria-pressed="false">Turn on village sounds</button>
         </div>
         <div class="options">
+          <label class="volume">Pond current<input id="current" type="range" min="0" max="2" step=".1" value="1"></label>
           <label class="volume">Village volume
             <input id="volume" type="range" min="0" max="100" value="65">
           </label>
@@ -107,6 +114,11 @@
             Drag to look around · WASD to move · ← → to
             turn · F to fly or land · Space to rise in flight · Q to descend · Shift to run · Space to jump
             or brake · B to ride · V for camera · E to interact · M for guide.
+          </p>
+          <p>
+            Walk into the pond across from home. Hold Q to dive or Space to rise, or hold the on-screen buttons.
+            Swim where you look with W or the stick. Follow the sand channel to the reef.
+            Rest to float up. When air runs out, you surface automatically.
           </p>
         </details>
         <details>
@@ -188,8 +200,8 @@
             <option value="6">6× faster</option><option value="30">30× faster</option>
           </select></label>
           <label>Graphics<select id="graphics">
-            <option value="auto">Adaptive</option><option value="eco">Performance</option>
-            <option value="detail">Detail</option>
+            <option value="auto">Balanced (adaptive)</option><option value="eco">Performance</option>
+            <option value="detail">Ultra</option>
           </select></label>
           <small id="frameRate"></small>
         </div>

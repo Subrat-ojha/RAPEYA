@@ -23,6 +23,15 @@ test('only room members can exchange movement, without identity data', async (t)
   await post({ ...a, action: 'sync', player: { ...player, name: 'private' } });
   const sync = () => post({ ...b, action: 'sync', player: null }).then((r) => r.json());
   assert.deepEqual((await sync()).peers, [{ ...player, id: a.id }]);
+  const dive = { ...player, riding: false, swimming: true, swimY: -3, swimPitch: -0.8 };
+  await post({ ...a, action: 'sync', player: dive });
+  for (const invalid of [{ swimY: -6 }, { swimPitch: 1.3 }, { swimming: 'yes' }, { riding: true }])
+    assert.equal((await post({ ...a, action: 'sync', player: { ...dive, ...invalid } })).status, 400);
+  assert.deepEqual((await sync()).peers, [{ ...dive, id: a.id }]);
+  const wade = { ...player, riding: false, wadeY: -0.7 };
+  await post({ ...a, action: 'sync', player: { ...dive, swimming: false, ...wade } });
+  assert.equal((await post({ ...a, action: 'sync', player: { ...wade, wadeY: 1 } })).status, 400);
+  assert.deepEqual((await sync()).peers, [{ ...wade, id: a.id }]);
   await post({ ...a, action: 'leave' });
   assert.deepEqual(await sync(), { count: 1, peers: [] });
   await post({ ...b, action: 'leave' });

@@ -84,8 +84,14 @@ export function connectRooms(sc, controls, home) {
       p.yaw = goal.yaw;
       p.speed = goal.speed;
       p.riding = goal.riding;
+      if (goal.swimming) {
+        p.swimY = p.swimming ? p.swimY + (goal.swimY - p.swimY) * f : goal.swimY;
+        p.swimPitch = p.swimming ? p.swimPitch + (goal.swimPitch - p.swimPitch) * f : goal.swimPitch;
+      }
+      p.swimming = goal.swimming;
       ride.vehicle.visible = p.riding;
-      ride.update(p, goal.level || home.floor(p.x, p.z), p.speed * dt, 0, false, false, true);
+      const floor = p.swimming ? 0 : goal.wadeY ?? (goal.level || home.floor(p.x, p.z));
+      ride.update(p, floor, p.speed * dt, 0, false, false, true);
     }
   };
 }

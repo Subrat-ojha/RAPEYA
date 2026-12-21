@@ -28,8 +28,50 @@ function createRider(sc) {
   const { g, hips, torso, head, legs, arm, other, el, otherElbow } = rig;
   g.name = 'Subrat Ojha';
   sc.add(g);
-  let phase = 0;
+  const body = g.children.find((child) => child.isSkinnedMesh);
+  const eyeHeight = hips.position.y + head.position.y * torso.scale.y;
+  let phase = 0, lastSwim = 0, drive = 0;
+  function swim(p) {
+    const now = performance.now();
+    const effort = Math.min(1, Math.max(Math.abs(p.speed) / 1.1, Math.abs(p.swimPitch)));
+    drive += (effort - drive) * (1 - Math.exp((lastSwim - now) * 0.009));
+    lastSwim = now;
+    const beat = now * 0.004 + rig.ph;
+    const reach = Math.cos(beat), pull = Math.sin(beat);
+    const flutter = Math.sin(beat * 3), bend = Math.cos(beat * 3);
+    const tilt = 0.14 + drive * (1.35 - p.swimPitch);
+    // Pivot around the eyes so a dive doesn't move the head away from the camera.
+    g.rotation.set(tilt, p.yaw + Math.PI, 0, 'YXZ');
+    g.position.set(0, -eyeHeight, -head.position.z).applyQuaternion(g.quaternion);
+    g.position.x += p.x;
+    g.position.y += p.swimY + 0.025 * Math.sin(beat * 2);
+    g.position.z += p.z;
+    hips.position.set(0, 0.92, 0);
+    hips.rotation.y = -0.09 * drive * reach;
+    torso.rotation.set(0, -0.23 * drive * reach, 0);
+    head.rotation.x = -0.14 - 0.78 * drive;
+    for (let i = 0; i < 2; i++) {
+      const side = i ? -1 : 1, shoulder = i ? other : arm, elbow = i ? otherElbow : el;
+      // Scull at rest; sweep out on recovery and pull close under the chest.
+      const recovery = Math.max(0, -side * pull);
+      shoulder.rotation.x = (1 - drive) * (-0.72 + 0.3 * pull) - drive * (1.56 + 1.43 * side * reach);
+      shoulder.rotation.z = side * ((1 - drive) * (0.95 + 0.32 * reach) + drive * (0.18 + 1.06 * recovery));
+      elbow.rotation.x = -0.16 - 0.7 * (1 - drive) - drive * pull * pull;
+      const leg = legs[i];
+      leg.rotation.set(-0.42 + 0.31 * drive + 0.24 * side * flutter, side * 0.24 * (1 - drive), 0);
+      leg.knee.rotation.x = (0.87 - 0.62 * drive) * (1 - 0.72 * side * bend);
+      leg.knee.foot.rotation.x = 0.36 + 0.64 * drive;
+    }
+  }
   function pose(p, y, lean, distance, jumping) {
+    if (p.swimming || y < 0) body.layers.enable(2);
+    else body.layers.disable(2);
+    if (p.swimming) return swim(p);
+    if (lastSwim) {
+      arm.rotation.z = 0.14;
+      other.rotation.z = -0.14;
+      lastSwim = drive = 0;
+    }
     g.position.set(p.x, y, p.z);
     g.rotation.set(0, p.yaw + Math.PI, -lean, 'YXZ');
     if (!p.riding) {

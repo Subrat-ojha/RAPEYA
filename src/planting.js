@@ -2,6 +2,7 @@ import * as T from 'three/webgpu';
 import { mix, positionWorld, texture, uniform, uv } from 'three/tsl';
 import { createGrass, createGrassWind, createPlantContacts, createWildPlant, createTallGrass } from 'weedsjs';
 import { settings } from './fieldPanel.js';
+import { detail } from './quality.js';
 import wetlands from './wetlands.js';
 import woodlands from './woodlands.js';
 import gardens from './gardens.js';
@@ -194,7 +195,7 @@ export function createPlanting(ctx) {
         if (growth === 1) delete bag.mown;
       }
       for (const layer of layers) layer?.update?.(t,dt,sim,player);
-      if (meadow.group.visible) meadow.update(camera,t,wind,null,settings.inspect);
+      if (meadow.group.visible) meadow.update(camera,t,wind,null,settings.inspect,detail.grass);
       for (const {field} of fields) if (field.group.visible) field.update(camera,t,wind,null,settings.inspect);
     },
   };

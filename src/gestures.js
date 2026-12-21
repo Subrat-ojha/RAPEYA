@@ -1,5 +1,6 @@
 import { sit, stride as walk } from './human.js';
 import * as T from 'three';
+import { detail } from './quality.js';
 
 const props = new Map();
 function carry(a, kind) {
@@ -45,7 +46,8 @@ export function gesture(a, t, dt, distanceSq) {
   // Keep pathfinding continuous and integrate the entire stride between poses.
   a.poseTime = (a.poseTime || 0) + dt;
   a.poseTravel = (a.poseTravel || 0) + a.travel;
-  const interval = distanceSq > 44**2 ? .2 : distanceSq > 24**2 ? .09 : 0;
+  const interval = distanceSq > detail.poses ** 2 ? .4 :
+    distanceSq > (detail.poses * .68) ** 2 ? .2 : distanceSq > (detail.poses * .37) ** 2 ? .09 : 0;
   if (a.poseTime < interval && a.poseAction === a.action) return;
   a.poseAction = a.action;
   dt = a.poseTime;
