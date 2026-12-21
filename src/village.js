@@ -24,6 +24,7 @@ import { sim, tick, displayDay } from './clock.js';
 import { createShop } from './shop.js';
 import { shifts } from './shifts.js';
 import { createAtmosphere } from './atmosphere.js';
+import { createCrowd } from './crowd.js';
 const PP = [
   [38.9, 25.7],
   [33.7, 30.9],
