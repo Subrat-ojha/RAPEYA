@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import { mix, positionWorld, texture, uniform, uv } from 'three/tsl';
 import { createGrass, createGrassWind, createPlantContacts, createWildPlant, createTallGrass } from 'weedsjs';
 import { settings } from './fieldPanel.js';
-import { detail } from './quality.js';
+import { detail, syncVisibility } from './quality.js';
 import wetlands from './wetlands.js';
 import woodlands from './woodlands.js';
 import gardens from './gardens.js';
@@ -134,7 +134,7 @@ export function createPlanting(ctx) {
 
   const verge = ['whiteClover','plantain','dandelion','daisy'].map((species,i)=>
     addField(createWildPlant({ ...common, species, extent:355, seed:918+i, density:.44,
-      distance:mobile ? 5 : 8, densityAt(x,z) {
+      distance:mobile ? 5 : 8, standAt:mobile ? 2.4 : 3.2, densityAt(x,z) {
         const a = cover.at(x,z);
         return a && !outfield(x,z) ? (a < .65 ? 1 : .045) : 0;
       },
@@ -195,8 +195,13 @@ export function createPlanting(ctx) {
         if (growth === 1) delete bag.mown;
       }
       for (const layer of layers) layer?.update?.(t,dt,sim,player);
+      // Wetlands can hide fields after the distance check.
+      syncVisibility(scene, meadow.group);
       if (meadow.group.visible) meadow.update(camera,t,wind,null,settings.inspect,detail.grass);
-      for (const {field} of fields) if (field.group.visible) field.update(camera,t,wind,null,settings.inspect);
+      for (const {field} of fields) {
+        syncVisibility(scene, field.group);
+        if (field.group.visible) field.update(camera,t,wind,null,settings.inspect);
+      }
     },
   };
 }

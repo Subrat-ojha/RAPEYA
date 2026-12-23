@@ -1,8 +1,25 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PerspectiveCamera } from 'three/webgpu';
+import { Group, PerspectiveCamera, Scene } from 'three/webgpu';
 import { createGrass } from 'weedsjs';
-import { detail, selectDetail } from '../src/quality.js';
+import { detail, selectDetail, syncVisibility } from '../src/quality.js';
+
+test('hidden vegetation skips matrix updates and returns at its current position', () => {
+  const scene = new Scene(), field = new Group(), leaf = new Group();
+  scene.add(field);
+  field.add(leaf);
+  field.position.x = 12;
+  scene.updateMatrixWorld();
+  field.visible = false;
+  syncVisibility(scene, field);
+  field.position.x = 24;
+  scene.updateMatrixWorld();
+  assert.equal(leaf.matrixWorld.elements[12], 12);
+  field.visible = true;
+  syncVisibility(scene, field);
+  scene.updateMatrixWorld();
+  assert.equal(leaf.matrixWorld.elements[12], 24);
+});
 
 test('adaptive detail recovers without oscillating at the downgrade threshold', () => {
   selectDetail('auto', 1);

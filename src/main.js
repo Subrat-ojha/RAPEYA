@@ -1,6 +1,6 @@
 import { R, cam, sc, adapt } from './rendering.js';
 import { loading, ready } from './loading.js';
-import { animate, pickable, canWalk, home, activities, lanes } from './village.js';
+import { animate, pickable, canWalk, home, homeVehicles, activities, lanes } from './village.js';
 import { createControls } from './camera.js';
 import { bank, breathSeconds, waterLevel } from './swim.js';
 import { sim } from './clock.js';
@@ -26,16 +26,32 @@ function notify(text) {
   byId('notice').textContent = text;
   timer = setTimeout(() => (byId('notice').textContent = ''), 3800);
 }
-const controls = createControls(R, cam, pickable, canWalk, home, sc, notify);
+const controls = createControls(R, cam, pickable, canWalk, home, sc, notify, homeVehicles);
 const peers = connectRooms(sc, controls, home);
 byId('menu').onclick = () => guide.showModal();
+const fullscreen = byId('fullscreen');
+fullscreen.hidden = !document.fullscreenEnabled;
+document.addEventListener('fullscreenchange', () => {
+  fullscreen.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Enter fullscreen';
+});
+fullscreen.onclick = async () => {
+  guide.close();
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+  } catch {
+    notify('Your browser blocked the fullscreen change.');
+  }
+};
 guide.addEventListener('click', (e) => {
   if (e.target.matches('[data-v],#walk,#returnHome,#swim,#fly,#perspective,#ride')) guide.close();
 });
 function action() {
   const p = controls.player;
-  if (!p || p.riding || p.swimming || p.wadeY !== undefined) return null;
+  if (!p || p.swimming || p.wadeY !== undefined) return null;
   if (p.level) return home.action(p.x, p.z, p.level);
+  const vehicle = controls.rideAction();
+  if (vehicle) return vehicle;
   return activities.baba(p) ?? home.action(p.x, p.z) ??
     (home.inside(p.x, p.z) ? null : activities.planting.action(p) ?? activities.action(p));
 }
@@ -244,9 +260,27 @@ function frame(ms) {
     home.interior.visible = true;
     sc.add(home.interior);
   }
-  await R.compileAsync(sc, cam, null, ({loaded, total}) => {
-    if (total) loading(8, `Shaders · ${loaded} / ${total}`, loaded / total);
-  });
+  // Plant batches are created on sight. Warm both directions of the road before the first ride.
+  const startPosition = cam.position.clone(), startRotation = cam.quaternion.clone();
+  const views = [
+    [home.origin - 4, 2.65, 9.5, -Math.PI / 2],
+    [home.origin + 1, 1.65, 9.5, Math.PI / 2],
+  ];
+  for (let i = 0; i <= views.length; i++) {
+    if (i < views.length) {
+      const [x, y, z, yaw] = views[i];
+      cam.position.set(x, y, z);
+      cam.rotation.set(-.2, yaw, 0, 'YXZ');
+    } else {
+      cam.position.copy(startPosition);
+      cam.quaternion.copy(startRotation);
+    }
+    cam.updateMatrixWorld();
+    activities.planting.update(last / 1000, 0, sim, null);
+    await R.compileAsync(sc, cam, null, ({loaded, total}) => {
+      if (total) loading(8, `Shaders · ${i + 1}/${views.length + 1}`, (i + loaded / total) / (views.length + 1));
+    });
+  }
   if (detached) {
     sc.remove(home.interior);
     home.interior.visible = false;

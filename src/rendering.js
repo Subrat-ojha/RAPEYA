@@ -33,7 +33,7 @@ let quality = 1, mode = settings.graphics, slowSamples = 0,
   frames = 0;
 function rs() {
   selectDetail(mode, quality);
-  const budget = mode === 'eco' ? 810000 : mode === 'detail' ? 2073600 : 1440000;
+  const budget = mode === 'eco' ? 810000 : mode === 'detail' ? 2073600 : 1036800;
   const ratio = Math.min(devicePixelRatio, 1.5, Math.sqrt(budget/(innerWidth*innerHeight))) * quality;
   if (R.domElement.width !== Math.floor(innerWidth*ratio) || R.domElement.height !== Math.floor(innerHeight*ratio))
     R.setDrawingBufferSize(innerWidth,innerHeight,ratio);
@@ -62,10 +62,10 @@ export function adapt(ms) {
   frames = 0;
   if (mode === 'detail') return;
   // A single shader compile during a camera jump shouldn't blur a stationary scene.
-  const slow = frameTime > (mode === 'eco' ? 19 : 22);
+  const slow = frameTime > (mode === 'eco' ? 18 : 19);
   slowSamples = slow ? Math.max(0, slowSamples) + 1 :
     frameTime < 17.5 ? Math.min(0, slowSamples) - 1 : 0;
-  const floor = mode === 'eco' ? .55 : .67;
+  const floor = mode === 'eco' ? .5 : .6;
   const next = slowSamples >= 2 ? Math.max(floor,quality-.12) :
     slowSamples <= -4 ? Math.min(1,quality+.08) : quality;
   if (next !== quality) {

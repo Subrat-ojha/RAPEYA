@@ -513,18 +513,41 @@ for (const x of [-2.7, 2.7]) {
   for (let i = 0; i <= 8; i++)
     bx(0.035, 1.6, 0.035, gatePaint, x, 0.92, 5.34 + i * 0.128, driveway);
 }
-const bike = makeVehicle('bike').root;
+export const homeVehicles = [
+  { ...makeVehicle('bike'), kind: 'bike', label: 'Ride bike', width: .43, length: 1.07 },
+  { ...createScorpio(), kind: 'scorpio', label: 'Drive Scorpio', width: .97, length: 2.3 },
+];
+const [{root: bike}, {root: scorpio}] = homeVehicles;
 bike.name = 'Royal Enfield · Susama Niwas parking';
-bike.position.set(1.28, .03, 1.7);
-driveway.add(bike);
-const scorpio = createScorpio();
-scorpio.position.set(-1.28, .03, .6);
-driveway.add(scorpio);
-const contact = new T.MeshBasicMaterial({ map: glowT, color: 0x000000, transparent: true, opacity: 0.92, depthWrite: false });
+bike.position.set(drivewayX + 1.28, .03, 1.7);
+scorpio.position.set(drivewayX - 1.28, .03, .6);
+bike.rotation.y = scorpio.rotation.y = Math.PI;
+sc.add(bike, scorpio);
+for (const car of homeVehicles) {
+  car.distance = (x, z) => {
+    const { position, rotation } = car.root;
+    const dx = x - position.x, dz = z - position.z;
+    if (Math.abs(dx) > 5 || Math.abs(dz) > 5) return Infinity;
+    const c = Math.cos(rotation.y), s = Math.sin(rotation.y);
+    return Math.hypot(Math.max(0, Math.abs(dx*c - dz*s) - car.width),
+      Math.max(0, Math.abs(dx*s + dz*c) - car.length));
+  };
+}
+const contact = new T.MeshBasicMaterial({
+  map: ctex(64, 64, g => {
+    const r = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    r.addColorStop(0, '#000');
+    r.addColorStop(.59, '#000d');
+    r.addColorStop(1, '#0000');
+    g.fillStyle = r;
+    g.fillRect(0, 0, 64, 64);
+  }),
+  transparent: true, depthWrite: false,
+});
 for (const vehicle of [bike, scorpio]) {
   const shadow = new T.Mesh(new T.PlaneGeometry(vehicle === bike ? 1.45 : 3, vehicle === bike ? 3.3 : 6), contact);
   shadow.rotation.x = -Math.PI / 2;
-  shadow.position.y = 0.006;
+  shadow.position.y = 0.012;
   vehicle.add(shadow);
 }
 cy(
@@ -1017,8 +1040,6 @@ TH(4.8, 0.1, 3.1, cream, 0, 3.07, 3.1);
 const obstacles = [
   ...BL,
   [0, 0, 7.6, 4.8],
-  [driveway.position.x + scorpio.position.x, scorpio.position.z, 1.94, 4.6],
-  [drivewayX + bike.position.x, bike.position.z, .86, 2.14],
   [drivewayX - 2.7, 5.85, .06, 1.05],
   [drivewayX + 2.7, 5.85, .06, 1.05],
   [0, 3.8, 7, 1.3],
@@ -1127,6 +1148,9 @@ export function canWalk(x, z) {
   if (!home.canEnter(x, z)) return false;
   if (x < -240 || x > 230 || z < -120 || z > 285 || inPond(x, z) || landscape.containsWater(x, z))
     return false;
+  for (const car of homeVehicles) {
+    if (!car.driving && car.distance(x, z) < .28) return false;
+  }
   const nearby = blocks.get(cell(x, z));
   if (!nearby) return true;
   for (const b of nearby) {
@@ -1691,6 +1715,8 @@ const grill = await createFire({
 });
 grill.object.position.copy(coals.position);
 sc.add(grill.object);
+const flameBounds = new T.Sphere(coals.position.clone().add(new T.Vector3(0, 1, 0)), 2.5);
+let nextFlame = 0;
 function updateGrill(t) {
   spit.visible = sim.grilling;
   if (spit.visible) spit.rotation.x = t * .72;
@@ -1698,8 +1724,13 @@ function updateGrill(t) {
     if (sim.grilling) grill.ignite(t);
     else grill.extinguish(t);
   }
-  grill.object.visible = grill.needsFrame && cam.position.distanceToSquared(coals.position) < 42 ** 2;
-  const heat = grill.object.visible ? grill.update(t).radiance * grill.state.power : Number(sim.grilling);
+  const distanceSq = cam.position.distanceToSquared(coals.position);
+  grill.object.visible = grill.needsFrame && distanceSq < 42 ** 2 && view.intersectsSphere(flameBounds);
+  if (grill.object.visible && t >= nextFlame) {
+    grill.update(t);
+    nextFlame = t + (distanceSq > 12 ** 2 ? 1/15 : 0);
+  }
+  const heat = grill.object.visible ? grill.state.radiance * grill.state.power : Number(sim.grilling);
   coalL.intensity = 1.8 * heat;
   coals.material.emissiveIntensity = .6 * heat;
 }

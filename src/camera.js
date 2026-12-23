@@ -5,7 +5,7 @@ import { drivewayX, roofHeight, upperFloor } from './housePlan.js';
 import { load, save, preference } from './save.js';
 import { sim } from './clock.js';
 import { bedAt, inPond, leaveWater, swim, waterLevel } from './swim.js';
-export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
+export function createControls(R, cam, pickable, canWalk, home, sc, notify, homeVehicles) {
   // camera: simple orbit with idle drift
   let az = 0.12,
     pol = 1.15,
@@ -107,7 +107,7 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     shop: [0, 1.9, 1.5, 0.08, 1.45, 7.5],
     grill: [-10.5, 1, 5.2, 0.55, 1.38, 6.5],
     home: [home.origin, 1.9, 2, -.25, 1.42, 16],
-    driveway: [drivewayX, .85, 1.4, .12, 1.28, 6.35],
+    driveway: [drivewayX, .95, 1.4, .12, 1.37, 5.85],
     hall: [home.origin + .25, 1.68, -3.36, .04, 1.42, 4.95],
     school: [-18.7, 1.72, 45, 2.2, 1.38, 6.4],
     family: [home.origin + .58, 1.5, -7.18, -.93, 1.31, 3.26],
@@ -289,25 +289,44 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
   ride.vehicle.position.set(parking[0], 0, parking[1]);
   ride.vehicle.rotation.y = parking[2];
   preference('outfit', ride.dress);
-  preference('vehicle', (kind) => {
+  const bullet = homeVehicles.find(v => v.kind === 'bike');
+  const savedBike = load('bulletPark', null);
+  if (Array.isArray(savedBike) && savedBike.length === 3 && savedBike.every(Number.isFinite)) {
+    const [x, z, angle] = savedBike;
+    if (canWalk(x, z) && !home.floor(x, z)) {
+      bullet.root.position.set(x, 0, z);
+      bullet.root.rotation.y = angle;
+    }
+  }
+  let mounted;
+  const garage = preference('vehicle', (kind) => {
     if (player.riding) park();
     player.vehicle = kind;
-    ride.select(kind);
+    ride.select(kind === 'bike' ? null : kind);
   });
   function park() {
     const { x, z } = tgt;
-    ride.vehicle.rotation.set(0, yaw, 0);
-    ride.vehicle.position.set(x, 0, z);
-    save('park', [x, z, yaw]);
-    const gap = vehicles[player.vehicle].side + 0.85;
-    for (const side of [1, -1]) {
-      const u = x + Math.cos(yaw) * side * gap,
-        v = z - Math.sin(yaw) * side * gap;
+    const root = mounted?.root ?? ride.vehicle;
+    root.rotation.set(0, yaw, 0);
+    root.position.set(x, mounted ? root.position.y : 0, z);
+    if (mounted) {
+      mounted.driving = false;
+      if (mounted === bullet) save('bulletPark', [x, z, yaw]);
+      mounted.tail.material.color.setHex(0x75130a);
+      for (const {hub} of mounted.wheels) hub.rotation.y = 0;
+    } else save('park', [x, z, yaw]);
+    const gap = mounted ? mounted.width + .5 : vehicles[player.vehicle].side + .85;
+    const end = mounted ? mounted.length + .5 : vehicles[player.vehicle].axle + .85;
+    for (const [side, along] of [[gap, 0], [-gap, 0], [0, end], [0, -end]]) {
+      const u = x + Math.cos(yaw) * side + Math.sin(yaw) * along,
+        v = z - Math.sin(yaw) * side + Math.cos(yaw) * along;
       if (canWalk(u, v)) {
         tgt.set(u, 0.65, v);
         break;
       }
     }
+    mounted = null;
+    player.vehicle = garage.value;
     player.riding = false;
     throttle = look = 0;
     third = false;
@@ -316,6 +335,25 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     speedometer.hidden = true;
     resetInput();
   }
+  function nearbyVehicle() {
+    let nearest, distance = 1.9;
+    for (const car of homeVehicles) {
+      const d = car.distance(tgt.x, tgt.z);
+      if (d < distance) {
+        nearest = car;
+        distance = d;
+      }
+    }
+    return nearest;
+  }
+  function rideAction() {
+    if (player.riding) return { label: 'Park & get out', run() { park(); return 'Parked'; } };
+    if (home.inside(tgt.x, tgt.z)) return null;
+    const car = nearbyVehicle();
+    if (car) return { label: car.label, run: mount };
+    if (garage.value !== 'bike' && Math.hypot(tgt.x - ride.vehicle.position.x, tgt.z - ride.vehicle.position.z) < 2)
+      return { label: `Ride ${garage.selectedOptions[0].text}`, run: mount };
+  }
   function mount() {
     if (flying) toggleFlight();
     if (player.riding) {
@@ -323,13 +361,15 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
       return;
     }
     if (!walking) setWalking(true);
-    if (inPond(tgt.x, tgt.z)) return notify('Swim back to shore before riding.');
-    if (player.level || home.inside(tgt.x, tgt.z)) return notify('Step outside to ride.');
-    const parked = ride.vehicle.position;
-    let x = parked.x,
-      z = parked.z,
-      angle = ride.vehicle.rotation.y;
-    if (home.floor(tgt.x, tgt.z)) {
+    if (inPond(tgt.x, tgt.z)) return 'Swim back to shore before riding.';
+    if (player.level || home.inside(tgt.x, tgt.z)) return 'Step outside to ride.';
+    const nearby = nearbyVehicle();
+    const selected = nearby ?? (garage.value === 'bike' ? bullet : null);
+    const root = selected?.root ?? ride.vehicle;
+    let x = root.position.x,
+      z = root.position.z,
+      angle = root.rotation.y;
+    if (!nearby && home.floor(tgt.x, tgt.z)) {
       x = home.origin;
       z = 9.5;
       angle = -Math.PI / 2;
@@ -337,7 +377,12 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
       x = tgt.x;
       z = tgt.z;
       angle = yaw;
-      if (!driveable(x, z, angle)) return notify('Move onto a clear stretch of road.');
+      if (!driveable(x, z, angle)) return 'Move onto a clear stretch of road.';
+    }
+    mounted = selected;
+    if (mounted) {
+      mounted.driving = true;
+      player.vehicle = mounted.kind;
     }
     resetInput();
     tgt.set(x, 0.65, z);
@@ -347,7 +392,7 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     rideBtn.setAttribute('aria-pressed', 'true');
     rideBtn.textContent = 'Park (B)';
     speedometer.hidden = false;
-    notify('W accelerate · A / D steer · S reverse · Space brake · B park');
+    return 'W accelerate · A / D steer · S reverse · Space brake · B park';
   }
   function setWalking(enabled) {
     if (flying) toggleFlight();
@@ -462,7 +507,10 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
   };
   walkButton.onclick = () => setWalking(!walking);
   cameraBtn.onclick = perspective;
-  rideBtn.onclick = mount;
+  rideBtn.onclick = () => {
+    const message = mount();
+    if (message) notify(message);
+  };
   R.domElement.addEventListener('dblclick', jump);
   document.addEventListener('focusin', () => {
     if (document.querySelector('dialog[open]') || document.activeElement.closest('#fieldPanel')) resetInput();
@@ -473,7 +521,7 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     if (e.ctrlKey) return;
     if (walking && e.code === 'KeyQ') keys.add(e.code);
     if (e.code === 'KeyF' && !e.repeat) return toggleFlight();
-    if (e.code === 'KeyB' && !e.repeat) return mount();
+    if (e.code === 'KeyB' && !e.repeat) return rideBtn.click();
     if (e.code === 'KeyV' && !e.repeat) return perspective();
     if (!walking && /^(Key[WASD]|Arrow)/.test(e.code)) setWalking(true);
     if (!walking || !/^(Key[WASD]|Arrow(Up|Down|Left|Right)|Space|ShiftLeft|ShiftRight)$/.test(e.code))
@@ -629,8 +677,10 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
     cam.rotation.set(pitch - (chase ? 0.28 : 0), heading, 0, 'YXZ');
     cam.position.copy(tgt);
     cam.position.y += 1;
+    const drivingCar = player.riding && player.vehicle === 'scorpio';
+    if (drivingCar) cam.position.y += .55;
     if (chase) {
-      const range = player.riding ? 4.2 : 2.9;
+      const range = drivingCar ? 6.5 : player.riding ? 4.2 : 2.9;
       for (let d = 0.2; d <= range; d += 0.2) {
         const x = tgt.x + Math.sin(heading) * d,
           z = tgt.z + Math.cos(heading) * d;
@@ -641,18 +691,19 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
           cam.position.set(x, y, z);
         } else {
           if (!canWalk(x, z) && !inPond(x, z)) break;
-          cam.position.set(x, tgt.y + 1 + d * 0.25, z);
+          cam.position.set(x, tgt.y + (drivingCar ? 1.55 : 1) + d * 0.25, z);
         }
       }
     }
     ride.update(
       player,
-      floor,
+      mounted && Math.abs(tgt.x - drivewayX) < 2.8 && Math.abs(tgt.z - .6) < 6 ? .03 : floor,
       distance * (throttle < 0 ? -1 : 1),
       input.x,
       brake,
       height > 0,
       chase && cam.position.distanceToSquared(tgt) > (player.swimming ? 4 : 1.36),
+      mounted,
     );
   }
   function update(ms, dt) {
@@ -677,6 +728,7 @@ export function createControls(R, cam, pickable, canWalk, home, sc, notify) {
   place();
   return {
     target: tgt,
+    rideAction,
     update,
     get player() {
       return walking && !flying ? player : null;

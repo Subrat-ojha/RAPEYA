@@ -9,6 +9,7 @@ import { human, stride } from './human.js';
 // Distances are metres from the axle midpoint, with the front pointing down -Z.
 export const vehicles = {
   bike: { max: 15, accel: 6, axle: 0.72, side: 0, seat: 0.87 },
+  scorpio: { max: 19, accel: 4.5, axle: 2.15, side: .92 },
   cycle: { max: 6, accel: 2.8, axle: 0.59, side: 0, seat: 0.94 },
   scooter: { max: 11, accel: 4.5, axle: 0.62, side: 0, seat: 0.84 },
   auto: { max: 9, accel: 3.4, axle: 0.88, side: 0.52, seat: 0.87 },
@@ -324,30 +325,40 @@ export function createRide(sc) {
   const beam = new T.SpotLight(0xffe1a8, 0, 18, 0.41, 0.55, 1.2);
   beam.position.set(0, 1, -1.1);
   beam.target.position.set(0, 0, -8);
-  vehicle.add(beam, beam.target);
-  sc.add(vehicle);
+  // Reparenting the light changes Three's shader cache key for every lit material.
+  const headlight = new T.Group();
+  headlight.add(beam, beam.target);
+  sc.add(vehicle, headlight);
   let model;
   function select(kind) {
     if (model) vehicle.remove(model.root);
+    if (!kind) {
+      model = null;
+      return;
+    }
     if (!garage.has(kind)) garage.set(kind, makeVehicle(kind));
     model = garage.get(kind);
     vehicle.add(model.root);
   }
-  function update(p, y, distance, steering, braking, jumping, visible) {
+  function update(p, y, distance, steering, braking, jumping, visible, mounted) {
+    const current = mounted ?? model;
+    const root = mounted ? mounted.root : vehicle;
     let lean = 0;
     if (p.riding) {
       if (!vehicles[p.vehicle].side) lean = steering * Math.min(0.23, p.speed * 0.035);
-      vehicle.position.set(p.x, y, p.z);
-      vehicle.rotation.set(0, p.yaw, lean, 'YXZ');
-      for (const { hub, spin, front, r } of model.wheels) {
+      root.position.set(p.x, y, p.z);
+      root.rotation.set(0, p.yaw, lean, 'YXZ');
+      headlight.position.copy(root.position);
+      headlight.quaternion.copy(root.quaternion);
+      for (const { hub, spin, front, r } of current.wheels) {
         if (front) hub.rotation.y = -steering * 0.39;
         spin.rotation.x -= distance / r;
       }
     }
-    model.tail.material.color.setHex(braking ? 0xff4227 : p.riding ? 0xe81910 : 0x75130a);
-    beam.intensity = p.riding ? (p.vehicle === 'cycle' ? 0.8 : 3.5) : 0;
-    rider.mesh.visible = visible;
-    if (!visible) return;
+    current?.tail.material.color.setHex(braking ? 0xff4227 : p.riding ? 0xe81910 : 0x75130a);
+    beam.intensity = p.riding && vehicle.visible ? (p.vehicle === 'cycle' ? 0.8 : 3.5) : 0;
+    rider.mesh.visible = visible && p.vehicle !== 'scorpio';
+    if (!rider.mesh.visible) return;
     rider.pose(p, y, lean, distance, jumping);
   }
   return { vehicle, dress: rider.dress, select, update };

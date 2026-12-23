@@ -6,6 +6,7 @@ import alloy from './assets/vehicles/alloy.jpg';
 
 export function createScorpio() {
   const car = new T.Group();
+  const wheels = [];
   car.name = 'Mahindra Scorpio · Susama Niwas parking';
   const loader = new T.TextureLoader();
   function photo(url) {
@@ -16,10 +17,16 @@ export function createScorpio() {
       map, roughness: 0.46, side: T.DoubleSide, emissiveMap: map, emissive: 0x393227,
     });
   }
-  const paint = new T.MeshStandardMaterial({ color: 0xddd4bc, roughness: 0.38 });
+  const paint = new T.MeshStandardMaterial({ color: 0xe8e3d5, roughness: .29, metalness: .12 });
   const dark = new T.MeshStandardMaterial({ color: 0x050608 });
   const chrome = new T.MeshStandardMaterial({ color: 0xc0cad0, metalness: 0.45, roughness: 0.22 });
-  const glass = new T.MeshStandardMaterial({ color: 0x0a1820, roughness: 0.13 });
+  const glass = new T.MeshStandardMaterial({ color: 0x233643, roughness: .13, metalness: .28 });
+  const lens = new T.MeshStandardMaterial({ color: 0x96a8b5, emissive: 0x20252b, roughness: .12 });
+  const seat = new T.MeshStandardMaterial({ color: 0x433c35, roughness: .86 });
+  const windscreen = new T.MeshStandardMaterial({
+    color: 0x628095, transparent: true, opacity: .38, roughness: .17, depthWrite: false,
+  });
+  const amber = new T.MeshStandardMaterial({ color: 0xe49535, emissive: 0x763600 });
   function add(geometry, material, x = 0, y = 0, z = 0) {
     const part = new T.Mesh(geometry, material);
     part.position.set(x, y, z);
@@ -67,6 +74,13 @@ export function createScorpio() {
   const doors = photo(side), rims = photo(alloy);
   const wheel = new T.CylinderGeometry(0.385, 0.385, 0.23, 40);
   const rim = new T.CircleGeometry(0.244, 32);
+  const tail = add(new T.BoxGeometry(.84, .034, .04), new T.MeshBasicMaterial({color: 0x75130a}), 0, 1.81, 2.105);
+  const badge = new T.SphereGeometry(1, 20, 12);
+  function oval(mat, x, y, z, w, h, d) {
+    const part = add(badge, mat, x, y, z);
+    part.scale.set(w, h, d);
+    return part;
+  }
   for (const s of [-1, 1]) {
     skin(doors, (y, w, nose, tail) => [
       [s * w, nose, Math.max(0, (nose + 2.19) / 4.28)], [s * w, tail - 0.09, 1],
@@ -76,20 +90,68 @@ export function createScorpio() {
     panel(paint, s * 0.94, 1.31, -1.03, 0.22, 0.15, 0.14, 0.05);
     panel(dark, s * 0.89, 0.31, -0.1, 0.16, 0.08, 1.86, 0.03);
     for (const z of [-1.42, 1.31]) {
-      add(wheel, dark, s * 0.845, 0.385, z).rotation.z = Math.PI / 2;
-      add(rim, rims, s * 0.964, 0.385, z).rotation.y = s * Math.PI / 2;
-      const arch = new T.TorusGeometry(0.43, 0.048, 8, 28, Math.PI);
+      const hub = new T.Group(), spin = new T.Group();
+      hub.position.set(s * .845, .385, z);
+      car.add(hub);
+      hub.add(spin);
+      const tyre = new T.Mesh(wheel, dark), alloyFace = new T.Mesh(rim, rims);
+      tyre.rotation.z = Math.PI / 2;
+      tyre.castShadow = tyre.receiveShadow = true;
+      alloyFace.position.x = s * .119;
+      alloyFace.rotation.y = s * Math.PI / 2;
+      spin.add(tyre, alloyFace);
+      wheels.push({ hub, spin, front: z < 0, r: .385 });
+      const arch = new T.TorusGeometry(0.43, 0.052, 8, 28, Math.PI);
       add(arch, paint, s * 0.92, 0.38, z).rotation.y = Math.PI / 2;
     }
-    panel(chrome, s * 0.64, 0.96, -2.16, 0.4, 0.19, 0.1, 0.04);
+    panel(dark, s*.69, .946, -2.155, .425, .254, .125, .055);
+    panel(chrome, s*.686, .95, -2.21, .397, .215, .045, .022);
+    for (const x of [.59, .757]) {
+      oval(glass, s*x, .95, -2.234, .084, .088, .018);
+      oval(lens, s*x, .95, -2.245, .073, .068, .025);
+      if (x < .7) oval(glass, s*x, .95, -2.266, .037, .037, .011);
+      oval(chrome, s*x-.018, .975, -2.275, .023, .009, .006);
+    }
+    panel(amber, s*.859, .95, -2.228, .033, .151, .028, .012);
+    panel(dark, s*.694, .577, -2.213, .31, .185, .081, .04);
+    oval(chrome, s*.705, .577, -2.257, .082, .082, .018);
+    oval(lens, s*.705, .577, -2.27, .06, .06, .016);
+    panel(paint, s*.795, 1.51, -.945, .088, .852, .115, .036).rotation.x = .7;
+    panel(seat, s*.402, 1.084, -.035, .54, .72, .17, .08).rotation.x = .1;
+    panel(seat, s*.402, 1.55, .012, .304, .234, .166, .074);
+    panel(dark, s*.441, 1.799, -.652, .451, .104, .039, .019);
+    panel(paint, s*.615, 1.202, -1.662, .115, .034, .862, .016);
+    panel(dark, s*.346, 1.254, -1.223, .594, .017, .02, .007).rotation.z = .045;
+    panel(chrome, s*.955, .283, -.064, .053, .039, 1.824, .019);
+    panel(tail.material, s*.86, .955, 2.129, .084, .318, .085, .034);
   }
   panel(paint, 0, 1.865, 0.68, 1.5, 0.1, 2.68, 0.05);
   panel(paint, 0, 1.89, 2.005, 1.55, 0.085, 0.22, 0.04);
   panel(chrome, 0, 0.345, 2.225, 1.79, 0.074, 0.076, 0.036);
   panel(dark, 0, 0.38, 0, 1.64, 0.18, 4.19, 0.06);
   panel(paint, 0, 0.76, -1.69, 1.76, 0.87, 0.96, 0.09);
-  panel(glass, 0, 1.51, -0.95, 1.59, 0.82, 0.065, 0.03).rotation.x = 0.7;
-  panel(dark, 0, 0.91, -2.18, 0.9, 0.34, 0.035, 0.015);
-  for (let i = -3; i <= 3; i++) panel(chrome, i * 0.12, 0.91, -2.21, 0.038, 0.31, 0.03, 0.012);
-  return car;
+  panel(dark, 0, 1.18, -.963, 1.62, .146, .49, .061);
+  panel(dark, 0, 1.45, 1.88, 1.59, .788, .065, .03);
+  panel(dark, 0, 1.681, -.713, .235, .068, .056, .022);
+  add(new T.TorusGeometry(.176, .018, 8, 32), dark, -.405, 1.302, -.69).rotation.x = -.38;
+  panel(windscreen, 0, 1.51, -.95, 1.59, .82, .022, .01).rotation.x = .7;
+  panel(paint, 0, 1.158, -1.674, 1.755, .102, .985, .05);
+  panel(paint, 0, 1.217, -1.663, .777, .113, .585, .055).rotation.x = -.072;
+  panel(dark, 0, 1.243, -1.949, .655, .056, .049, .023);
+  panel(paint, 0, .594, -2.114, 1.825, .391, .245, .094);
+  panel(dark, 0, .557, -2.228, .996, .211, .059, .029);
+  for (const y of [.49,.543,.596]) panel(chrome, 0, y, -2.26, .937, .009, .012, .004);
+  panel(chrome, 0, .931, -2.2, 1.012, .361, .089, .044);
+  panel(dark, 0, .926, -2.244, .96, .301, .049, .024);
+  for (let i = -3; i <= 3; i++) {
+    panel(chrome, i*.133, .946, -2.275, .064, .259, .038, .018);
+    panel(dark, i*.133, .918, -2.294, .029, .204, .012, .006);
+  }
+  oval(chrome, 0, .98, -2.303, .119, .067, .022);
+  oval(dark, 0, .98, -2.321, .099, .052, .009);
+  for (let i = -1; i <= 1; i++)
+    panel(chrome, i*.045, .98, -2.332, .02, .085, .012, .006).rotation.z = -.5;
+  panel(dark, 0, .706, -2.252, .553, .138, .044, .012);
+  panel(paint, 0, .706, -2.277, .518, .11, .016, .007);
+  return { root: car, wheels, tail };
 }

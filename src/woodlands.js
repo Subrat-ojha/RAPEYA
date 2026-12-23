@@ -3,7 +3,7 @@ import { attribute, positionLocal, sin, uniform, vec3 } from 'three/tsl';
 import { createBiome, createWildPlant, random } from 'weedsjs';
 import { models } from './rendering.js';
 import { loading } from './loading.js';
-import { detail as quality } from './quality.js';
+import { detail as quality, syncVisibility } from './quality.js';
 import groveUrl from './assets/grove.glb?url&inline';
 import { radha } from './geography.js';
 
@@ -343,6 +343,7 @@ export default function woodlands({ scene, camera, wind, contacts, mobile, groun
         const d = (eye.x - x) ** 2 + (eye.z - z) ** 2 + (eye.y - 4) ** 2;
         if (site.tree) {
           site.tree.visible = d < detail;
+          syncVisibility(scene, site.tree);
           if (site.tree.visible) continue;
         }
         if (d > horizon) continue;
